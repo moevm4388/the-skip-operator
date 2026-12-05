@@ -4,7 +4,7 @@
 
 Библиотека предназначена для проверки работы верификатора программ на корректных и намеренно некорректных алгоритмах.
 
-За основу взяты алгоритмы системы компьютерной алгебры Hestia, разработанной во втором семестре.
+За основу взяты алгоритмы системы компьютерной алгебры Hestia, разработанной в третьем семестре.
 
 Программы написаны на аннотированном алгоритмическом языке, описанном в ADR 02.
 
@@ -12,14 +12,14 @@
 
 | Алгоритм | Файл | Ожидаемый вердикт |
 |---|---|---|
-| gcd | gcd/correct.txt | Proved |
-| gcd | gcd/incorrect.txt | Failed |
-| derivative | derivative/correct.txt | Proved |
-| derivative | derivative/incorrect.txt | Failed |
-| simplify | simplify/correct.txt | Proved |
-| simplify | simplify/incorrect.txt | Failed |
+| gcd | gcd/correct.avp | Proved |
+| gcd | gcd/incorrect.avp | Failed |
+| derivative | derivative/correct.avp | Proved |
+| derivative | derivative/incorrect.avp | Failed |
+| simplify | simplify/correct.avp | Proved |
+| simplify | simplify/incorrect.avp | Failed |
 
-## Ожидаемые контрпримеры
+## Примеры опровержений
 
 | Алгоритм | Входные данные | Ошибочный результат | Причина |
 |---|---|---|---|
@@ -51,12 +51,6 @@
 - set_coeff — изменение коэффициента многочлена.
 
 Подробное описание алгоритмов и аннотаций содержится в README.md соответствующих каталогов.
-
-## Статус проверки
-
-Для каждой программы определён ожидаемый вердикт в соответствии с эталонными тестами проекта.
-
-Фактическая верификация и проверка совместимости с парсером будут проведены на этапе интеграции.
 
 ## Исходный проект
 

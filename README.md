@@ -1,2 +1,2 @@
-# the-skip-operato
+# the-skip-operator
 Верификатор программ на основе логики Хоара
