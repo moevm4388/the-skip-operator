@@ -1,8 +1,14 @@
-from .parser import parse, Parser, ExpressionParser
-from .lexer import tokenize, Token
-from .ast import Expr, Parameter, Program, Span, Stmt, program_to_dict, expr_to_dict
-from .errors import ParseError, ParseIssue
+from .parser import BUILTINS, ExpressionParser, Parser, parse
+from .lexer import Token, tokenize
+from .ast import (
+    Expr, ExprKind, Parameter, ParameterType, Program, Span, Stmt, StmtKind,
+    program_to_dict,
+)
+from .errors import ParseError, ParseIssue, ParseIssueCode
 
-__all__ = ["parse", "Parser", "ExpressionParser", "tokenize", "Token", "Expr",
-           "Parameter", "Program", "Span", "Stmt", "program_to_dict",
-           "expr_to_dict", "ParseError", "ParseIssue"]
+__all__ = [
+    "Expr", "ExprKind", "Parameter", "ParameterType", "Program", "Span",
+    "Stmt", "StmtKind", "program_to_dict", "ParseError", "ParseIssue",
+    "ParseIssueCode", "Token", "tokenize", "BUILTINS", "ExpressionParser",
+    "Parser", "parse",
+]

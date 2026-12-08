@@ -1,7 +1,38 @@
-"""Public AST model. All source spans use zero-based, half-open offsets [start, end)."""
 from __future__ import annotations
-from dataclasses import dataclass, field
+
+from dataclasses import asdict, dataclass, field
+from enum import StrEnum
 from typing import Any
+
+
+class ExprKind(StrEnum):
+    NUMBER = "number"
+    BOOL = "bool"
+    VARIABLE = "variable"
+    BOUND_VARIABLE = "bound_variable"
+    UNARY = "unary"
+    BINARY = "binary"
+    CALL = "call"
+    QUANTIFIER = "quantifier"
+    ERROR = "error"
+
+
+class ParameterType(StrEnum):
+    BOOL = "bool"
+    NAT = "nat"
+    INT = "int"
+    RAT = "rat"
+    POLY = "poly"
+
+
+class StmtKind(StrEnum):
+    SKIP = "skip"
+    ASSERT = "assert"
+    ASSUME = "assume"
+    ASSIGN = "assign"
+    IF = "if"
+    WHILE = "while"
+
 
 @dataclass(frozen=True)
 class Span:
@@ -10,24 +41,37 @@ class Span:
     line: int
     column: int
 
+
 @dataclass
 class Expr:
-    kind: str
+    kind: ExprKind
     value: Any = None
     args: list["Expr"] = field(default_factory=list)
     span: Span | None = None
 
+    def __post_init__(self) -> None:
+        self.kind = ExprKind(self.kind)
+
+
 @dataclass
 class Parameter:
-    type_name: str
+    type_name: ParameterType
     name: str
     span: Span | None = None
 
+    def __post_init__(self) -> None:
+        self.type_name = ParameterType(self.type_name)
+
+
 @dataclass
 class Stmt:
-    kind: str
+    kind: StmtKind
     span: Span | None = None
     data: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.kind = StmtKind(self.kind)
+
 
 @dataclass
 class Program:
@@ -39,83 +83,5 @@ class Program:
     span: Span | None = None
 
 
-def span_to_dict(span: Span | None) -> Any:
-    if span is None:
-        return None
-    return {
-        "start": span.start,
-        "end": span.end,
-        "line": span.line,
-        "column": span.column,
-    }
-
-
-def parameter_to_dict(parameter: Parameter) -> dict[str, Any]:
-    return {
-        "type_name": parameter.type_name,
-        "name": parameter.name,
-        "span": span_to_dict(parameter.span),
-    }
-
-
-def expr_to_dict(expr: Expr | None) -> Any:
-    if expr is None:
-        return None
-
-    return {
-        "kind": expr.kind,
-        "value": expr.value,
-        "args": [expr_to_dict(arg) for arg in expr.args],
-        "span": span_to_dict(expr.span),
-    }
-
-
 def program_to_dict(program: Program) -> dict[str, Any]:
-    def serialize_value(value):
-        if isinstance(value, Expr):
-            return expr_to_dict(value)
-
-        if isinstance(value, Stmt):
-            return stmt_to_dict(value)
-
-        if isinstance(value, Parameter):
-            return parameter_to_dict(value)
-
-        if isinstance(value, Span):
-            return span_to_dict(value)
-
-        if isinstance(value, list):
-            return [serialize_value(item) for item in value]
-
-        if isinstance(value, dict):
-            return {
-                key: serialize_value(item)
-                for key, item in value.items()
-            }
-
-        return value
-
-    def stmt_to_dict(statement: Stmt) -> dict[str, Any]:
-        return {
-            "kind": statement.kind,
-            "span": span_to_dict(statement.span),
-            **{
-                key: serialize_value(value)
-                for key, value in statement.data.items()
-            },
-        }
-
-    return {
-        "inputs": [
-            parameter_to_dict(p) for p in program.inputs
-        ],
-        "input_condition": expr_to_dict(program.input_condition),
-        "body": [
-            stmt_to_dict(s) for s in program.body
-        ],
-        "outputs": [
-            parameter_to_dict(p) for p in program.outputs
-        ],
-        "output_condition": expr_to_dict(program.output_condition),
-        "span": span_to_dict(program.span),
-    }
+    return asdict(program)

@@ -1,7 +1,6 @@
-"""Lexer with source locations. Indentation is handled by the line-oriented parser."""
 from dataclasses import dataclass
 from .ast import Span
-from .errors import ParseIssue, ParseError
+from .errors import ParseError, ParseIssue, ParseIssueCode
 
 @dataclass(frozen=True)
 class Token:
@@ -33,7 +32,7 @@ def tokenize(text: str) -> list[Token]:
                 i += 1; col += 1
             value = text[start:i]
             if value.count(".") > 1:
-                issues.append(ParseIssue("LEX_INVALID_NUMBER", f"Некорректное число: {value}", Span(start, i, start_line, start_col)))
+                issues.append(ParseIssue(ParseIssueCode.LEX_INVALID_NUMBER, f"Некорректное число: {value}", Span(start, i, start_line, start_col)))
             tokens.append(Token("NUMBER", value, Span(start, i, start_line, start_col)))
             continue
         if ch.isalpha() or ch == "_":
@@ -52,7 +51,7 @@ def tokenize(text: str) -> list[Token]:
             i += 1; col += 1
             tokens.append(Token(ch, ch, Span(start, i, start_line, start_col)))
             continue
-        issues.append(ParseIssue("LEX_UNEXPECTED_CHAR", f"Недопустимый символ: {ch!r}", Span(start, start + 1, line, col)))
+        issues.append(ParseIssue(ParseIssueCode.LEX_UNEXPECTED_CHAR, f"Недопустимый символ: {ch!r}", Span(start, start + 1, line, col)))
         i += 1; col += 1
     tokens.append(Token("EOF", "", Span(len(text), len(text), line, col)))
     if issues:

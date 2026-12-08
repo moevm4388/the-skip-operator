@@ -1,16 +1,13 @@
-
-"""Recursive-descent parser for the ADR-02 annotated algorithmic language."""
-
 from __future__ import annotations
 
 from dataclasses import replace
 
-from .ast import Expr, Parameter, Program, Span, Stmt
-from .errors import ParseError, ParseIssue
+from .ast import (Expr, ExprKind, Parameter, ParameterType, Program, Span, Stmt, StmtKind)
+from .errors import ParseError, ParseIssue, ParseIssueCode
 from .lexer import Token, tokenize
 
 
-TYPES = {"bool", "nat", "int", "rat", "poly"}
+TYPES = {item.value for item in ParameterType}
 
 PRECEDENCE = {
     "->": 1,
@@ -32,12 +29,12 @@ PRECEDENCE = {
 
 BUILTINS = {
     "gcd", "mod", "abs", "div", "num",
-    "denom", "frac", "deg", "coeff", "set_coeff"
+    "denom", "frac", "deg", "coeff", "set_coeff", "set_coef",
 }
 
 
 class Parser:
-    def __init__(self, source: str):
+    def __init__(self, source: str) -> None:
         self.source = source
         self.lines = source.splitlines(keepends=True)
 
@@ -51,59 +48,95 @@ class Parser:
         self.issues: list[ParseIssue] = []
         self.inputs: list[Parameter] = []
         self.outputs: list[Parameter] = []
-        self.input_condition = None
-        self.output_condition = None
-
-    def parse(self) -> Program:
-        meaningful = [
+        self.input_condition: Expr | None = None
+        self.output_condition: Expr | None = None
+        self.meaningful: list[tuple[int, str]] = [
             (n, line.rstrip("\r\n"))
-            for n, line in enumerate(self.lines)
-            if line.strip()
+            for n, line in enumerate(self.lines) if line.strip()
         ]
 
-        if not meaningful:
+    def parse(self) -> Program:
+        if not self.meaningful:
             self.error(
-                "PARSE_EMPTY_PROGRAM",
+                ParseIssueCode.EMPTY_PROGRAM,
                 "Программа не должна быть пустой",
-                Span(0, 0, 1, 1)
+                Span(0, 0, 1, 1),
             )
             self.raise_if_errors()
 
-        if meaningful[0][1].lstrip().startswith("input "):
-            self.parse_header(meaningful[0][0], "input")
+        input_rows = [
+            (idx, n, line)
+            for idx, (n, line) in enumerate(self.meaningful)
+            if line.lstrip().startswith("input ")
+        ]
+        output_rows = [
+            (idx, n, line)
+            for idx, (n, line) in enumerate(self.meaningful)
+            if line.lstrip().startswith("output ")
+        ]
+
+        if len(input_rows) > 1:
+            for _, n, line in input_rows[1:]:
+                self.error(
+                    ParseIssueCode.DUPLICATE_INPUT,
+                    "Заголовок input может быть только один",
+                    self.line_span(n, line),
+                )
+
+        if len(output_rows) > 1:
+            for _, n, line in output_rows[1:]:
+                self.error(
+                    ParseIssueCode.DUPLICATE_OUTPUT,
+                    "Заголовок output может быть только один",
+                    self.line_span(n, line),
+                )
+
+        first_output_idx = output_rows[0][0] if output_rows else len(self.meaningful)
+        parsed_input_lines: set[int] = set()
+
+        for input_idx, n, line in input_rows:
+            if input_idx > first_output_idx:
+                self.error(
+                    ParseIssueCode.HEADER_ORDER,
+                    "Заголовок input должен находиться до output",
+                    self.line_span(n, line),
+                )
+            else:
+                self.parse_header(n, "input")
+                parsed_input_lines.add(n)
+
+        self.meaningful = [
+            (n, line)
+            for (n, line) in self.meaningful
+            if n not in parsed_input_lines
+        ]
+
+        body, self.index = self.parse_block(0, 0, stop_words={"output"})
+
+        if self.index < len(self.meaningful) and self.meaningful[self.index][1].lstrip().startswith("output "):
+            n, _ = self.meaningful[self.index]
+            self.parse_header(n, "output")
             self.index += 1
 
-        body, self.index = self.parse_block(
-            self.index, 0, stop_words={"output"}
-        )
-
-        if (
-            self.index < len(meaningful)
-            and meaningful[self.index][1].lstrip().startswith("output ")
-        ):
-            self.parse_header(meaningful[self.index][0], "output")
-            self.index += 1
-
-        if self.index < len(meaningful):
-            n, line = meaningful[self.index]
+        if self.index < len(self.meaningful):
+            n, line = self.meaningful[self.index]
             self.error(
-                "PARSE_AFTER_OUTPUT",
+                ParseIssueCode.AFTER_OUTPUT,
                 "После output не должно быть инструкций",
-                self.line_span(n, line)
+                self.line_span(n, line),
             )
 
         self.raise_if_errors()
-
         return Program(
             self.inputs,
             self.input_condition,
             body,
             self.outputs,
             self.output_condition,
-            Span(0, len(self.source), 1, 1)
+            Span(0, len(self.source), 1, 1),
         )
 
-    def parse_header(self, n: int, kind: str):
+    def parse_header(self, n: int, kind: str) -> None:
         line = self.lines[n].rstrip("\r\n")
         prefix = kind + " "
         stripped = line.strip()
@@ -111,9 +144,9 @@ class Parser:
 
         if ":" not in rest:
             self.error(
-                "PARSE_HEADER_COLON",
+                ParseIssueCode.HEADER_COLON,
                 f"После {kind} ожидается ':' и предикат",
-                self.line_span(n, line)
+                self.line_span(n, line),
             )
             return
 
@@ -125,9 +158,9 @@ class Parser:
 
             if len(parts) != 2 or parts[0] not in TYPES:
                 self.error(
-                    "PARSE_PARAMETER",
+                    ParseIssueCode.PARAMETER,
                     f"Ожидается '<тип> <имя>', получено: {item.strip()}",
-                    self.line_span(n, line)
+                    self.line_span(n, line),
                 )
                 continue
 
@@ -139,9 +172,7 @@ class Parser:
         cond_pos = line.index(":") + 1
         cond_pos += len(line[cond_pos:]) - len(line[cond_pos:].lstrip())
 
-        condition = self.parse_expr_text(
-            cond_text, n, line, cond_pos
-        )
+        condition = self.parse_expr_text(cond_text, n, line, cond_pos)
 
         if kind == "input":
             self.inputs = params
@@ -150,12 +181,8 @@ class Parser:
             self.outputs = params
             self.output_condition = condition
 
-    def parse_block(self, start: int, indent: int, stop_words: set[str]):
-        meaningful = [
-            (n, line.rstrip("\r\n"))
-            for n, line in enumerate(self.lines)
-            if line.strip()
-        ]
+    def parse_block(self, start: int, indent: int, stop_words: set[str]) -> tuple[list[Stmt], int]:
+        meaningful = self.meaningful
 
         out = []
         i = start
@@ -176,14 +203,14 @@ class Parser:
 
             if spaces != indent:
                 self.error(
-                    "PARSE_INDENT",
+                    ParseIssueCode.INDENT,
                     f"Ожидается отступ {indent} пробелов (получено {spaces})",
-                    self.line_span(n, line)
+                    self.line_span(n, line),
                 )
                 i += 1
                 continue
 
-            if stripped.startswith("input ") or stripped.startswith("output "):
+            if stripped.startswith("output "):
                 break
 
             stmt, next_i = self.parse_statement(meaningful, i, indent)
@@ -195,37 +222,29 @@ class Parser:
 
         return out, i
 
-    def parse_statement(self, lines, i: int, indent: int):
+    def parse_statement(self, lines: list[tuple[int, str]], i: int, indent: int) -> tuple[Stmt | None, int]:
         n, line = lines[i]
         s = line.strip()
         span = self.line_span(n, line)
         line_pos = line.index(s)
 
         if s == "skip":
-            return Stmt("skip", span), i + 1
+            return Stmt(StmtKind.SKIP, span), i + 1
 
         if s.startswith("assert "):
             text_pos = line_pos + len("assert ")
             return Stmt(
-                "assert",
+                StmtKind.ASSERT,
                 span,
-                {
-                    "condition": self.parse_expr_text(
-                        s[7:], n, line, text_pos
-                    )
-                }
+                {"condition": self.parse_expr_text(s[7:], n, line, text_pos)},
             ), i + 1
 
         if s.startswith("assume "):
             text_pos = line_pos + len("assume ")
             return Stmt(
-                "assume",
+                StmtKind.ASSUME,
                 span,
-                {
-                    "condition": self.parse_expr_text(
-                        s[7:], n, line, text_pos
-                    )
-                }
+                {"condition": self.parse_expr_text(s[7:], n, line, text_pos)},
             ), i + 1
 
         if s.startswith("if "):
@@ -233,39 +252,30 @@ class Parser:
 
             if not cond_text.endswith(":"):
                 self.error(
-                    "PARSE_IF_COLON",
+                    ParseIssueCode.IF_COLON,
                     "После условия if ожидается ':'",
-                    span
+                    span,
                 )
-                cond_text = cond_text
             else:
                 cond_text = cond_text[:-1].rstrip()
 
             text_pos = line_pos + 3
+            cond = self.parse_expr_text(cond_text, n, line, text_pos)
 
-            cond = self.parse_expr_text(
-                cond_text, n, line, text_pos
-            )
-
-            then_body, j = self.parse_block(
-                i + 1, indent + 4, set()
-            )
-
+            then_body, j = self.parse_block(i + 1, indent + 4, set())
             else_body = []
 
             if j < len(lines) and lines[j][1].strip() == "else:":
-                else_body, j = self.parse_block(
-                    j + 1, indent + 4, set()
-                )
+                else_body, j = self.parse_block(j + 1, indent + 4, set())
 
             return Stmt(
-                "if",
+                StmtKind.IF,
                 span,
                 {
                     "condition": cond,
                     "then_body": then_body,
-                    "else_body": else_body
-                }
+                    "else_body": else_body,
+                },
             ), j
 
         if s.startswith("while "):
@@ -273,22 +283,17 @@ class Parser:
 
             if not cond_text.endswith(":"):
                 self.error(
-                    "PARSE_WHILE_COLON",
+                    ParseIssueCode.WHILE_COLON,
                     "После условия while ожидается ':'",
-                    span
+                    span,
                 )
             else:
                 cond_text = cond_text[:-1].rstrip()
 
             text_pos = line_pos + 6
+            cond = self.parse_expr_text(cond_text, n, line, text_pos)
 
-            cond = self.parse_expr_text(
-                cond_text, n, line, text_pos
-            )
-
-            body, j = self.parse_block(
-                i + 1, indent + 4, set()
-            )
+            body, j = self.parse_block(i + 1, indent + 4, set())
 
             invariant = None
             variant = None
@@ -299,15 +304,13 @@ class Parser:
                 inv_text = inv_stripped[10:]
                 inv_pos = inv_line.index(inv_stripped) + 10
 
-                invariant = self.parse_expr_text(
-                    inv_text, inv_n, inv_line, inv_pos
-                )
+                invariant = self.parse_expr_text(inv_text, inv_n, inv_line, inv_pos)
                 j += 1
             else:
                 self.error(
-                    "PARSE_MISSING_INVARIANT",
+                    ParseIssueCode.MISSING_INVARIANT,
                     "Для while обязателен invariant",
-                    span
+                    span,
                 )
 
             if j < len(lines) and lines[j][1].strip().startswith("variant "):
@@ -316,20 +319,18 @@ class Parser:
                 var_text = var_stripped[8:]
                 var_pos = var_line.index(var_stripped) + 8
 
-                variant = self.parse_expr_text(
-                    var_text, var_n, var_line, var_pos
-                )
+                variant = self.parse_expr_text(var_text, var_n, var_line, var_pos)
                 j += 1
 
             return Stmt(
-                "while",
+                StmtKind.WHILE,
                 span,
                 {
                     "condition": cond,
                     "body": body,
                     "invariant": invariant,
-                    "variant": variant
-                }
+                    "variant": variant,
+                },
             ), j
 
         parts = s.split(None, 2)
@@ -342,29 +343,27 @@ class Parser:
             text_pos = equal_pos + 1
             text_pos += len(line[text_pos:]) - len(line[text_pos:].lstrip())
 
-            value = self.parse_expr_text(
-                expr_text, n, line, text_pos
-            )
+            value = self.parse_expr_text(expr_text, n, line, text_pos)
 
             return Stmt(
-                "assign",
+                StmtKind.ASSIGN,
                 span,
                 {
-                    "type_name": parts[0],
+                    "type_name": ParameterType(parts[0]),
                     "name": name,
-                    "value": value
-                }
+                    "value": value,
+                },
             ), i + 1
 
         self.error(
-            "PARSE_UNKNOWN_STATEMENT",
+            ParseIssueCode.UNKNOWN_STATEMENT,
             f"Неизвестная инструкция: {s}",
-            span
+            span,
         )
 
         return None, i + 1
 
-    def line_span(self, n, line):
+    def line_span(self, n: int, line: str) -> Span:
         start = (
             self.line_offsets[n]
             if n < len(self.line_offsets)
@@ -373,7 +372,7 @@ class Parser:
 
         return Span(start, start + len(line), n + 1, 1)
 
-    def parse_expr_text(self, text, n, line, text_pos):
+    def parse_expr_text(self, text: str, n: int, line: str, text_pos: int) -> Expr:
         base = self.line_offsets[n] + text_pos
         base_col = text_pos + 1
 
@@ -394,34 +393,34 @@ class Parser:
                     base + span.start,
                     base + span.end,
                     n + 1,
-                    base_col + span.column - 1
+                    base_col + span.column - 1,
                 )
 
                 self.issues.append(
                     ParseIssue(
                         issue.code,
                         issue.message,
-                        shifted_span
+                        shifted_span,
                     )
                 )
 
-            return Expr("error")
+            return Expr(ExprKind.ERROR, span=self.line_span(n, line))
 
-    def error(self, code, message, span):
+    def error(self, code: ParseIssueCode | str, message: str, span: Span) -> None:
         self.issues.append(ParseIssue(code, message, span))
 
-    def raise_if_errors(self):
+    def raise_if_errors(self) -> None:
         if self.issues:
             raise ParseError(self.issues)
 
 
-def shift_expr(expr, base, line, col):
+def shift_expr(expr: Expr, base: int, line: int, col: int) -> None:
     if expr.span:
         expr.span = Span(
             base + expr.span.start,
             base + expr.span.end,
             line,
-            col + expr.span.column - 1
+            col + expr.span.column - 1,
         )
 
     for a in expr.args:
@@ -429,42 +428,41 @@ def shift_expr(expr, base, line, col):
 
 
 class ExpressionParser:
-    def __init__(self, tokens):
+    def __init__(self, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.i = 0
         self.issues: list[ParseIssue] = []
 
     @property
-    def current(self):
+    def current(self) -> Token:
         return self.tokens[self.i]
 
-    def take(self):
+    def take(self) -> Token:
         t = self.current
         if self.i < len(self.tokens) - 1:
             self.i += 1
         return t
 
-    def accept(self, kind):
+    def accept(self, kind: str) -> Token | None:
         if self.current.kind == kind:
             return self.take()
         return None
 
-    def expect(self, kind):
+    def expect(self, kind: str) -> Token:
         t = self.accept(kind)
 
         if not t:
             raise ParseError([
                 ParseIssue(
-                    "PARSE_EXPECTED_TOKEN",
+                    ParseIssueCode.EXPECTED_TOKEN,
                     f"Ожидался токен {kind}",
-                    self.current.span
+                    self.current.span,
                 )
             ])
 
         return t
 
-    def recover(self):
-        """Пропускает токены до ближайшего места продолжения разбора."""
+    def recover(self) -> None:
         while self.current.kind != "EOF":
             if (
                 self.current.kind in PRECEDENCE
@@ -474,15 +472,15 @@ class ExpressionParser:
 
             self.take()
 
-    def parse(self):
+    def parse(self) -> Expr:
         result = self.expression(0)
 
         if self.current.kind != "EOF":
             self.issues.append(
                 ParseIssue(
-                    "PARSE_TRAILING_EXPRESSION",
+                    ParseIssueCode.TRAILING_EXPRESSION,
                     f"Лишний токен {self.current.value!r}",
-                    self.current.span
+                    self.current.span,
                 )
             )
 
@@ -491,14 +489,14 @@ class ExpressionParser:
 
         return result
 
-    def expression(self, min_prec):
+    def expression(self, min_prec: int) -> Expr:
         try:
             left = self.prefix()
         except ParseError as e:
             self.issues.extend(e.issues)
 
             error_span = e.issues[0].span
-            left = Expr("error", span=error_span)
+            left = Expr(ExprKind.ERROR, span=error_span)
 
             self.recover()
 
@@ -517,16 +515,20 @@ class ExpressionParser:
 
                 right = self.expression(next_min_prec)
 
+                left_span = left.span or op.span
+                right_span = right.span or op.span
+                if left_span is None or right_span is None:
+                    break
                 left = Expr(
-                    "binary",
+                    ExprKind.BINARY,
                     op.kind,
                     [left, right],
                     Span(
-                        left.span.start,
-                        right.span.end,
-                        left.span.line,
-                        left.span.column
-                    )
+                        left_span.start,
+                        right_span.end,
+                        left_span.line,
+                        left_span.column,
+                    ),
                 )
                 continue
 
@@ -538,16 +540,20 @@ class ExpressionParser:
 
                 right = self.expression(prec + 1)
 
+                left_span = left.span or right.span
+                right_span = right.span or left_span
+                if left_span is None or right_span is None:
+                    break
                 left = Expr(
-                    "binary",
+                    ExprKind.BINARY,
                     "*",
                     [left, right],
                     Span(
-                        left.span.start,
-                        right.span.end,
-                        left.span.line,
-                        left.span.column
-                    )
+                        left_span.start,
+                        right_span.end,
+                        left_span.line,
+                        left_span.column,
+                    ),
                 )
                 continue
 
@@ -555,30 +561,30 @@ class ExpressionParser:
 
         return left
 
-    def prefix(self):
+    def prefix(self) -> Expr:
         t = self.take()
 
         if t.kind in ("-", "!"):
             value = self.expression(7)
 
             return Expr(
-                "unary",
+                ExprKind.UNARY,
                 t.kind,
                 [value],
                 Span(
                     t.span.start,
                     value.span.end,
                     t.span.line,
-                    t.span.column
-                )
+                    t.span.column,
+                ),
             )
 
         if t.kind == "NUMBER":
-            return Expr("number", t.value, [], t.span)
+            return Expr(ExprKind.NUMBER, t.value, [], t.span)
 
         if t.kind == "IDENT":
             if t.value in ("true", "false"):
-                return Expr("bool", t.value == "true", [], t.span)
+                return Expr(ExprKind.BOOL, t.value == "true", [], t.span)
 
             if t.value in ("forall", "exists"):
                 typ = self.expect("IDENT")
@@ -586,9 +592,9 @@ class ExpressionParser:
                 if typ.value not in TYPES:
                     raise ParseError([
                         ParseIssue(
-                            "PARSE_QUANTIFIER_TYPE",
+                            ParseIssueCode.QUANTIFIER_TYPE,
                             "Неизвестный тип переменной квантора",
-                            typ.span
+                            typ.span,
                         )
                     ])
 
@@ -600,26 +606,34 @@ class ExpressionParser:
                 end = self.expect(")")
 
                 return Expr(
-                    "quantifier",
+                    ExprKind.QUANTIFIER,
                     t.value,
                     [
                         Expr(
-                            "bound_variable",
+                            ExprKind.BOUND_VARIABLE,
                             (typ.value, name.value),
                             [],
-                            name.span
+                            name.span,
                         ),
-                        body
+                        body,
                     ],
                     Span(
                         t.span.start,
                         end.span.end,
                         t.span.line,
-                        t.span.column
-                    )
+                        t.span.column,
+                    ),
                 )
 
             if self.accept("("):
+                if t.value not in BUILTINS:
+                    raise ParseError([
+                        ParseIssue(
+                            ParseIssueCode.UNKNOWN_BUILTIN,
+                            f"Неизвестная встроенная функция: {t.value}",
+                            t.span,
+                        )
+                    ])
                 args = []
 
                 if self.current.kind != ")":
@@ -631,18 +645,18 @@ class ExpressionParser:
                 end = self.expect(")")
 
                 return Expr(
-                    "call",
+                    ExprKind.CALL,
                     t.value,
                     args,
                     Span(
                         t.span.start,
                         end.span.end,
                         t.span.line,
-                        t.span.column
-                    )
+                        t.span.column,
+                    ),
                 )
 
-            return Expr("variable", t.value, [], t.span)
+            return Expr(ExprKind.VARIABLE, t.value, [], t.span)
 
         if t.kind == "(":
             value = self.expression(0)
@@ -654,15 +668,15 @@ class ExpressionParser:
                     t.span.start,
                     end.span.end,
                     t.span.line,
-                    t.span.column
-                )
+                    t.span.column,
+                ),
             )
 
         raise ParseError([
             ParseIssue(
-                "PARSE_EXPECTED_EXPRESSION",
+                ParseIssueCode.EXPECTED_EXPRESSION,
                 "Ожидалось выражение",
-                t.span
+                t.span,
             )
         ])
 
