@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from verifier_parser import (
+from parser import (
     ParseError,
     ParseIssueCode,
     parse,
     program_to_dict,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES_DIR = REPO_ROOT / "examples"
 
 EXPECTED_EXAMPLE_FILES = [
