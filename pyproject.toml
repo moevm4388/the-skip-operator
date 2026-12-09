@@ -1,0 +1,16 @@
+[build-system]
+requires = ["uv_build>=0.8.0,<0.9.0"]
+build-backend = "uv_build"
+
+[project]
+name = "the-skip-operator"
+version = "0.1.0"
+description = "Lexer and parser for the annotated algorithmic language"
+requires-python = ">=3.11"
+
+[tool.uv]
+package = true
+
+[tool.uv.build-backend]
+module-name = "parser"
+module-root = "src"
