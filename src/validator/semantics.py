@@ -46,13 +46,10 @@ class Semantics:
         # Тип `nat` (натуральные числа) с нулем
         if type_name == "nat":
             return [
-                Expr(
-                    kind=ExprKind.BINARY,
-                    value=">=",
-                    args=[
-                        Expr(kind=ExprKind.VARIABLE, value=name),
-                        Expr(kind=ExprKind.NUMBER, value="0")
-                    ]
+                Expr.binary(
+                    operator=">=",
+                    left=Expr.variable(name=name),
+                    right=Expr.number(number="0")
                 )
             ]
 
@@ -166,13 +163,10 @@ class Semantics:
         state.versions[name] = version
         versioned_name = self._versioned_name(name, version)
 
-        assignment_condition = Expr(
-            kind=ExprKind.BINARY,
-            value="=",
-            args=[
-                Expr(kind=ExprKind.VARIABLE, value=versioned_name),
-                versioned_value
-            ]
+        assignment_condition = Expr.binary(
+            operator="=",
+            left=Expr.variable(name=versioned_name),
+            right=versioned_value
         )
 
         state.conditions.append(assignment_condition)
@@ -214,15 +208,13 @@ class Semantics:
     def _conjoin_conditions(self, conditions: list[Expr]) -> Expr:
         """Объединить список условий через логическое И."""
         if not conditions:
-            return Expr(kind=ExprKind.BOOL, value=True)
+            return Expr.bool(value=True)
 
         result = conditions[0]
 
         for condition in conditions[1:]:
-            result = Expr(
-                kind=ExprKind.BINARY,
-                value="&&",
-                args=[result, condition]
+            result = Expr.binary(
+                operator="&&", left=result, right=condition
             )
 
         return result
@@ -237,19 +229,14 @@ class Semantics:
         """
 
         state.conditions.append(
-            Expr(
-                kind=ExprKind.BINARY,
-                value='=',
-                args=[
-                    Expr(
-                        kind=ExprKind.VARIABLE,
-                        value=self._versioned_name(name, in_branch_ver)
-                    ),
-                    Expr(
-                        kind=ExprKind.VARIABLE,
-                        value=self._versioned_name(name, common_ver)
-                        )
-                ]
+            Expr.binary(
+                operator="=",
+                left=Expr.variable(
+                    name=self._versioned_name(name, in_branch_ver)
+                ),
+                right=Expr.variable(
+                    name=self._versioned_name(name, common_ver)
+                )
             )
         )
 
@@ -299,10 +286,8 @@ class Semantics:
         condition = stmt.data["condition"]
 
         versioned_condition = self._versionize_variables(condition, state)
-        negated_condition = Expr(
-            kind=ExprKind.UNARY,
-            value="!",
-            args=[versioned_condition]
+        negated_condition = Expr.unary(
+            operator="!", operand=versioned_condition
         )
 
         # Формирование двух состояний ветвления
@@ -337,10 +322,8 @@ class Semantics:
         then_condition = self._conjoin_conditions(then_state.conditions)
         else_condition = self._conjoin_conditions(else_state.conditions)
 
-        merged_condition = Expr(
-            kind=ExprKind.BINARY,
-            value="||",
-            args=[then_condition, else_condition]
+        merged_condition = Expr.binary(
+            operator="||", left=then_condition, right=else_condition
         )
 
         return State(
@@ -445,10 +428,9 @@ class Semantics:
         exit_state.conditions.extend(
             [
                 self._versionize_variables(invariant, exit_state),
-                Expr(
-                    kind=ExprKind.UNARY,
-                    value="!",
-                    args=[self._versionize_variables(condition, exit_state)]
+                Expr.unary(
+                    operator="!",
+                    operand=self._versionize_variables(condition, exit_state)
                 )
             ]
         )
