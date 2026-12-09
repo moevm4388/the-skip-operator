@@ -52,6 +52,81 @@ class Expr:
     def __post_init__(self) -> None:
         self.kind = ExprKind(self.kind)
 
+    @classmethod
+    def from_kind(
+        cls,
+        kind: ExprKind,
+        value: Any,
+        args: list["Expr"] | None = None,
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls(
+            kind=kind,
+            value=value,
+            args=args if args is not None else [],
+            span=span
+        )
+
+    @classmethod
+    def number(
+        cls,
+        number: str,
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls.from_kind(
+            kind=ExprKind.NUMBER, value=number, span=span
+        )
+
+    @classmethod
+    def bool(
+        cls,
+        value: bool,
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls.from_kind(
+            kind=ExprKind.BOOL, value=value, span=span
+        )
+
+
+    @classmethod
+    def variable(
+        cls,
+        name: str,
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls.from_kind(
+            kind=ExprKind.VARIABLE, value=name, span=span
+        )
+
+    @classmethod
+    def binary(
+        cls,
+        operator: str,
+        left: "Expr",
+        right: "Expr", 
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls.from_kind(
+            kind=ExprKind.BINARY, value=operator, args=[left, right], span=span
+        )
+
+    @classmethod
+    def unary(
+        cls,
+        operator: str,
+        operand: "Expr",
+        span: Span | None = None
+    ) -> "Expr":
+
+        return cls.from_kind(
+            kind=ExprKind.UNARY, value=operator, args=[operand], span=span
+        )
+
 
 @dataclass
 class Parameter:
