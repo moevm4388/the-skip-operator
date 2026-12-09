@@ -1,0 +1,456 @@
+from copy import deepcopy
+from dataclasses import replace
+
+from parser.ast import Expr, ExprKind, Program, Stmt, StmtKind
+from parser.parser import TYPES
+from validator.state import State
+
+
+class Semantics:
+    """Обработчик инструкций."""
+
+    def __init__(self) -> None:
+        self._version_counters: dict[str, int] = {}
+
+    def _next_version(self, name: str) -> int:
+        """Выдать новую уникальную версию переменной."""
+
+        next_version = self._version_counters.get(name, -1) + 1
+        self._version_counters[name] = next_version
+
+        return next_version
+
+    @staticmethod
+    def _versioned_name(name: str, version: int) -> str:
+        return f"{name}_{version}"
+
+    def _versionize_variables(self, expr: Expr, state: State) -> Expr:
+        """Версионизировать переменные выражения в соответствии со `State`."""
+
+        if expr.kind == ExprKind.VARIABLE:
+            version = state.versions[expr.value]
+            new_name = self._versioned_name(expr.value, version)
+
+            return replace(expr, value=new_name)
+
+        new_args = [self._versionize_variables(e, state) for e in expr.args]
+
+        return replace(expr, args=new_args)
+
+    def _type_conditions(self, name: str, type_name: str) -> list[Expr]:
+        """Сформировать ограничения, накладываемые типом переменной."""
+
+        if type_name not in TYPES:
+            raise ValueError(f"Unknown type: {type_name}")
+
+        # Тип `nat` (натуральные числа) с нулем
+        if type_name == "nat":
+            return [
+                Expr(
+                    kind=ExprKind.BINARY,
+                    value=">=",
+                    args=[
+                        Expr(kind=ExprKind.VARIABLE, value=name),
+                        Expr(kind=ExprKind.NUMBER, value="0")
+                    ]
+                )
+            ]
+
+        return []
+
+    def initialize_state(self, program: Program) -> State:
+        """Создать начальное состояние программы на основе `input`."""
+
+        initial_state = State()
+
+        # Сначала регистрация переменных, типов и условий ограничения типов.
+        for inp in program.inputs:
+            initial_state.versions[inp.name] = self._next_version(inp.name)
+            initial_state.types[inp.name] = inp.type_name
+
+            initial_state.conditions.extend(
+                self._type_conditions(inp.name, inp.type_name)
+            )
+
+        # Затем регистрация входного условия из `Program`.
+        if program.input_condition is not None:
+            initial_state.conditions.append(program.input_condition)
+
+        # Добавление версий переменных после их регистрации.
+        initial_state.conditions = [
+            self._versionize_variables(condition, initial_state)
+            for condition in initial_state.conditions
+        ]
+
+        return initial_state
+
+    def process_program(self, program: Program) -> State:
+        """
+            Запустить обработку программы целиком,
+            включая итоговую проверку `output`.
+        """
+
+        # Очистка счетчиков версий
+        self._version_counters.clear()
+
+        # Начальное состояние программы
+        initial_state = self.initialize_state(program)
+
+        # Конечное состояние программы после полного выполнения
+        exit_state = self.process_block(program.body, initial_state)
+
+        # Проверка выходных переменных
+        for output in program.outputs:
+            if output.name not in exit_state.versions:
+                raise ValueError(
+                    f"Output variable '{output.name}' is not defined!"
+                )
+
+            if exit_state.types[output.name] != output.type_name:
+                raise ValueError(
+                    f"Output variable '{output.name}' has incorrect type!\n"
+                    f"Actually: {exit_state.types[output.name]}\n"
+                    f"Expected: {output.type_name}"
+                )
+
+        if program.output_condition is not None:
+            output_condition = self._versionize_variables(
+                program.output_condition, exit_state
+            )
+
+            # TODO (VC): Проверить, что выходное условие программы
+            # TODO       выполняется при итоговом состоянии
+
+        return exit_state
+
+    def process_block(self, statements: list[Stmt], state: State) -> State:
+        """
+        Запустить последовательную обработку блока инструкций `statements`.
+        """
+
+        for stmt in statements:
+            state = self.process_statement(stmt=stmt, state=state)
+
+        return state
+
+    def process_statement(self, stmt: Stmt, state: State) -> State:
+        """Определить тип инструкции и вызвать соответствующий метод."""
+
+        handlers = {
+            StmtKind.ASSIGN: self.process_assignment,
+            StmtKind.ASSUME: self.process_assume,
+            StmtKind.ASSERT: self.process_assert,
+            StmtKind.IF:     self.process_if,
+            StmtKind.WHILE:  self.process_while,
+            StmtKind.SKIP:   lambda _, state: state
+        }
+
+        handler = handlers.get(stmt.kind)
+
+        if handler is None:
+            raise ValueError(f"Unknown statement kind: {stmt.kind}")
+
+        return handler(stmt, state)
+
+    def process_assignment(self, stmt: Stmt, state: State) -> State:
+        """Обработать инструкцию присваивания переменной (с учетом версий)."""
+
+        # Добавление версий переменных к правой части присваивания
+        versioned_value = self._versionize_variables(stmt.data["value"], state)
+
+        # Добавление версии к переменной левой части
+        name      = stmt.data["name"]
+        type_name = stmt.data["type_name"]
+        version   = self._next_version(name)
+
+        state.versions[name] = version
+        versioned_name = self._versioned_name(name, version)
+
+        assignment_condition = Expr(
+            kind=ExprKind.BINARY,
+            value="=",
+            args=[
+                Expr(kind=ExprKind.VARIABLE, value=versioned_name),
+                versioned_value
+            ]
+        )
+
+        state.conditions.append(assignment_condition)
+        state.types[name] = type_name
+
+        # TODO (VC): Проверить, что присваиваемое значение (правая часть)
+        # TODO       соответствует ограничениям объявленного типа переменной
+        # TODO       (левой части)
+
+        return state
+
+    def process_assume(self, stmt: Stmt, state: State) -> State:
+        """Добавить условие `assume` в состояние."""
+
+        # Добавление версий переменных в условие `assume`
+        condition = stmt.data["condition"]
+        versioned_condition = self._versionize_variables(condition, state)
+
+        # Добавление обработанного условия в `state`
+        state.conditions.append(versioned_condition)
+
+        return state
+
+    def process_assert(self, stmt: Stmt, state: State) -> State:
+        """Добавить необходимую проверку корректности `assert`."""
+
+        # Добавление версий переменных в условие `assert`
+        condition = stmt.data["condition"]
+        versioned_condition = self._versionize_variables(condition, state)
+
+        # TODO (VC): Проверить, что условие assert выполняется
+        # TODO       (versioned_condition) при текущем состоянии программы
+        # TODO       (state)
+
+        state.conditions.append(versioned_condition)
+
+        return state
+
+    def _conjoin_conditions(self, conditions: list[Expr]) -> Expr:
+        """Объединить список условий через логическое И."""
+        if not conditions:
+            return Expr(kind=ExprKind.BOOL, value=True)
+
+        result = conditions[0]
+
+        for condition in conditions[1:]:
+            result = Expr(
+                kind=ExprKind.BINARY,
+                value="&&",
+                args=[result, condition]
+            )
+
+        return result
+
+    def _reconcile_version(
+        self, state: State, name: str, in_branch_ver: int, common_ver: int
+    ) -> None:
+        """Связать итоговую версию переменной с ее версией в ветке if-else.
+
+        Добавляет равенство common_ver = in_branch_ver в условия состояния,
+        не изменяя словарь актуальных версий.
+        """
+
+        state.conditions.append(
+            Expr(
+                kind=ExprKind.BINARY,
+                value='=',
+                args=[
+                    Expr(
+                        kind=ExprKind.VARIABLE,
+                        value=self._versioned_name(name, in_branch_ver)
+                    ),
+                    Expr(
+                        kind=ExprKind.VARIABLE,
+                        value=self._versioned_name(name, common_ver)
+                        )
+                ]
+            )
+        )
+
+    def _merge_versions(
+        self, then_state: State, else_state: State
+    ) -> dict[str, int]:
+        """Согласовать версии переменных двух веток if."""
+
+        merged_versions = {}
+
+        variable_names = (
+            then_state.versions.keys() &
+            else_state.versions.keys()
+        )
+
+        # Получение финальной согласованной версии
+        for name in sorted(variable_names):
+            then_version = then_state.versions[name]
+            else_version = else_state.versions[name]
+
+            common_version = then_version
+
+            # Если версии в ветках if-else различаются, создаем
+            # новую общую версию и связываем ее с результатом каждой ветки
+            if then_version != else_version:
+                common_version = self._next_version(name)
+
+                self._reconcile_version(
+                    then_state, name, then_version, common_version
+                )
+                self._reconcile_version(
+                    else_state, name, else_version, common_version
+                )
+
+            merged_versions[name] = common_version
+
+        return merged_versions
+
+    def process_if(self, stmt: Stmt, state: State) -> State:
+        """Обработать обе ветки `if`-условия и объединить состояния."""
+
+        # Создание двух состояний относительно ветвления
+        then_state = deepcopy(state)
+        else_state = deepcopy(state)
+
+        # Обработка условия ветвления
+        condition = stmt.data["condition"]
+
+        versioned_condition = self._versionize_variables(condition, state)
+        negated_condition = Expr(
+            kind=ExprKind.UNARY,
+            value="!",
+            args=[versioned_condition]
+        )
+
+        # Формирование двух состояний ветвления
+        then_state.conditions.append(versioned_condition)
+        else_state.conditions.append(negated_condition)
+
+        # Обработка тел ветвления и обновление состояний ветвления
+        then_body = stmt.data["then_body"]
+        else_body = stmt.data["else_body"]
+
+        then_state = self.process_block(then_body, then_state)
+        else_state = self.process_block(else_body, else_state)
+
+        # Согласование версий переменных из разных веток if-else
+        merged_versions = self._merge_versions(then_state, else_state)
+        merged_types: dict[str, str] = {}
+
+        for name in merged_versions:
+            then_type = then_state.types[name]
+            else_type = else_state.types[name]
+
+            if then_type != else_type:
+                raise TypeError(
+                    f"Variable {name} has diff types in if-else branches:\n"
+                    f"\t{then_type} in THEN\n"
+                    f"\t{else_type} in ELSE"
+                )
+
+            merged_types[name] = then_type
+
+        # Преобразование списков условий в каждой ветке (присоединение через И)
+        then_condition = self._conjoin_conditions(then_state.conditions)
+        else_condition = self._conjoin_conditions(else_state.conditions)
+
+        merged_condition = Expr(
+            kind=ExprKind.BINARY,
+            value="||",
+            args=[then_condition, else_condition]
+        )
+
+        return State(
+            conditions=[merged_condition],
+            versions=merged_versions,
+            types=merged_types
+        )
+
+    def _collect_modified_variables(self, statements: list[Stmt]) -> set[str]:
+        """Собрать имена переменных, изменяемых внутри блока инструкций."""
+        variables = set()
+
+        for stmt in statements:
+            kind = stmt.kind
+
+            if kind == StmtKind.ASSIGN:
+                variable_name = stmt.data["name"]
+                variables.add(variable_name)
+
+            elif kind == StmtKind.IF:
+                bodies = stmt.data["then_body"] + stmt.data["else_body"]
+                variables.update(
+                    self._collect_modified_variables(bodies)
+                )
+
+            elif kind == StmtKind.WHILE:
+                variables.update(
+                    self._collect_modified_variables(stmt.data["body"])
+                )
+
+        return variables
+
+    def _refresh_versions(self, state: State, variables: set[str]) -> State:
+        """Создать копию состояния с новыми версиями указанных переменных и
+        ограничениями типов."""
+
+        new_state = deepcopy(state)
+
+        for var in variables:
+            new_state.versions[var] = self._next_version(var)
+            var_type = new_state.types[var]
+
+            for cond in self._type_conditions(var, var_type):
+                new_state.conditions.append(
+                    self._versionize_variables(cond, new_state)
+                )
+
+        return new_state
+
+    def process_while(self, stmt: Stmt, state: State) -> State:
+        """Обработкать цикл `while` через инвариант и вариант."""
+
+        condition = stmt.data["condition"]
+        invariant = stmt.data["invariant"]
+        variant   = stmt.data["variant"]
+
+        invariant_entry = self._versionize_variables(invariant, state)
+
+        # TODO (VC): Проверить, что инвариант (invariant_entry) выполняется до
+        # TODO       входа в цикл (состояние state)
+
+        body = stmt.data["body"]
+        modified_variables = (
+            self._collect_modified_variables(body) &
+            state.versions.keys()
+        )
+
+        # Состояние произвольной итерации
+        iteration_state = self._refresh_versions(state, modified_variables)
+
+        invariant_iteration = self._versionize_variables(
+            invariant, iteration_state
+        )
+        condition_iteration = self._versionize_variables(
+            condition, iteration_state
+        )
+
+        iteration_state.conditions.extend(
+            [condition_iteration, invariant_iteration]
+        )
+
+        variant_before = self._versionize_variables(variant, iteration_state)
+
+        # TODO (VC): Проверить, что вариант цикла является целым неотрицательным
+        # TODO       числом (variant_before) в начале итерации (iteration_state)
+
+        iteration_state = self.process_block(body, iteration_state)
+
+        variant_after = self._versionize_variables(variant, iteration_state)
+        invariant_after = self._versionize_variables(invariant, iteration_state)
+
+        # TODO (VC): Проверить, что инвариант (invariant_after) сохраняется
+        # TODO       после выполнения тела цикла (iteration_state)
+
+        # TODO (VC): Проверить, что значение варианта (variant_after) строго
+        # TODO       уменьшается после выполнения тела цикла (variant_before)
+        # TODO       (состояние iteration_state)
+
+        # Формируем конечное состояние после выхода из цикла
+        exit_state = self._refresh_versions(state, modified_variables)
+
+        exit_state.conditions.extend(
+            [
+                self._versionize_variables(invariant, exit_state),
+                Expr(
+                    kind=ExprKind.UNARY,
+                    value="!",
+                    args=[self._versionize_variables(condition, exit_state)]
+                )
+            ]
+        )
+
+        return exit_state
