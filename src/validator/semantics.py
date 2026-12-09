@@ -41,7 +41,7 @@ class Semantics:
         """Сформировать ограничения, накладываемые типом переменной."""
 
         if type_name not in TYPES:
-            raise ValueError(f"Unknown type: {type_name}")
+            raise TypeError(f"Unknown type: {type_name}")
 
         # Тип `nat` (натуральные числа) с нулем
         if type_name == "nat":
