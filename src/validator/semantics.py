@@ -2,7 +2,15 @@ from copy import deepcopy
 from dataclasses import replace
 from typing import assert_never
 
-from parser.ast import Expr, ExprKind, Program, Stmt, StmtKind
+from parser.ast import (
+    BinaryOperator,
+    Expr,
+    ExprKind,
+    Program,
+    Stmt,
+    StmtKind,
+    UnaryOperator,
+)
 from parser.parser import TYPES
 from validator.state import State
 from validator.vc import VCGenerator
@@ -50,7 +58,7 @@ class Semantics:
         if type_name == "nat":
             return [
                 Expr.binary(
-                    operator=">=",
+                    operator=BinaryOperator.GREATER_EQ,
                     left=Expr.variable(name=name),
                     right=Expr.number(number="0")
                 )
@@ -179,7 +187,7 @@ class Semantics:
         versioned_name = self._versioned_name(name, version)
 
         assignment_condition = Expr.binary(
-            operator="=",
+            operator=BinaryOperator.EQ,
             left=Expr.variable(name=versioned_name),
             right=versioned_value
         )
@@ -237,7 +245,7 @@ class Semantics:
 
         for condition in conditions[1:]:
             result = Expr.binary(
-                operator="&&", left=result, right=condition
+                operator=BinaryOperator.AND, left=result, right=condition
             )
 
         return result
@@ -253,7 +261,7 @@ class Semantics:
 
         state.conditions.append(
             Expr.binary(
-                operator="=",
+                operator=BinaryOperator.EQ,
                 left=Expr.variable(
                     name=self._versioned_name(name, in_branch_ver)
                 ),
@@ -312,7 +320,7 @@ class Semantics:
 
         versioned_condition = self._versionize_variables(condition, state)
         negated_condition = Expr.unary(
-            operator="!", operand=versioned_condition
+            operator=UnaryOperator.NOT, operand=versioned_condition
         )
 
         # Формирование двух состояний ветвления
@@ -347,8 +355,9 @@ class Semantics:
         then_condition = self._conjoin_conditions(then_state.conditions)
         else_condition = self._conjoin_conditions(else_state.conditions)
 
+        #! Возможно, необходим XOR
         merged_condition = Expr.binary(
-            operator="||", left=then_condition, right=else_condition
+            operator=BinaryOperator.OR, left=then_condition, right=else_condition
         )
 
         return State(
@@ -467,7 +476,7 @@ class Semantics:
             [
                 self._versionize_variables(invariant, exit_state),
                 Expr.unary(
-                    operator="!",
+                    operator=UnaryOperator.NOT,
                     operand=self._versionize_variables(condition, exit_state)
                 )
             ]
