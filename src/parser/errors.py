@@ -41,8 +41,10 @@ class ParseIssue:
 class ParseError(Exception):
     def __init__(self, issues: list[ParseIssue]):
         self.issues = issues
-        super().__init__("\n".join(
-            f"{issue.code}: {issue.message} "
-            f"(строка {issue.span.line}, столбец {issue.span.column})"
-            for issue in issues
-        ))
+        super().__init__(
+            "\n".join(
+                f"{issue.code}: {issue.message} "
+                f"(строка {issue.span.line}, столбец {issue.span.column})"
+                for issue in issues
+            )
+        )
