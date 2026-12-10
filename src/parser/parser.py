@@ -20,8 +20,17 @@ from parser.lexer import Token, tokenize
 TYPES = {item.value for item in ParameterType}
 
 BUILTINS = {
-    "gcd", "mod", "abs", "div", "num",
-    "denom", "frac", "deg", "coeff", "set_coeff", "set_coef",
+    "gcd",
+    "mod",
+    "abs",
+    "div",
+    "num",
+    "denom",
+    "frac",
+    "deg",
+    "coeff",
+    "set_coeff",
+    "set_coef",
 }
 
 
@@ -44,7 +53,8 @@ class Parser:
         self.output_condition: Expr | None = None
         self.meaningful: list[tuple[int, str]] = [
             (n, line.rstrip("\r\n"))
-            for n, line in enumerate(self.lines) if line.strip()
+            for n, line in enumerate(self.lines)
+            if line.strip()
         ]
 
     def parse(self) -> Program:
@@ -83,7 +93,9 @@ class Parser:
                     self.line_span(n, line),
                 )
 
-        first_output_idx = output_rows[0][0] if output_rows else len(self.meaningful)
+        first_output_idx = (
+            output_rows[0][0] if output_rows else len(self.meaningful)
+        )
         parsed_input_lines: set[int] = set()
 
         for input_idx, n, line in input_rows:
@@ -105,7 +117,9 @@ class Parser:
 
         body, self.index = self.parse_block(0, 0, stop_words={"output"})
 
-        if self.index < len(self.meaningful) and self.meaningful[self.index][1].lstrip().startswith("output "):
+        if self.index < len(self.meaningful) and self.meaningful[self.index][
+            1
+        ].lstrip().startswith("output "):
             n, _ = self.meaningful[self.index]
             self.parse_header(n, "output")
             self.index += 1
@@ -132,7 +146,7 @@ class Parser:
         line = self.lines[n].rstrip("\r\n")
         prefix = kind + " "
         stripped = line.strip()
-        rest = stripped[len(prefix):]
+        rest = stripped[len(prefix) :]
 
         if ":" not in rest:
             self.error(
@@ -173,7 +187,9 @@ class Parser:
             self.outputs = params
             self.output_condition = condition
 
-    def parse_block(self, start: int, indent: int, stop_words: set[str]) -> tuple[list[Stmt], int]:
+    def parse_block(
+        self, start: int, indent: int, stop_words: set[str]
+    ) -> tuple[list[Stmt], int]:
         meaningful = self.meaningful
 
         out = []
@@ -214,7 +230,9 @@ class Parser:
 
         return out, i
 
-    def parse_statement(self, lines: list[tuple[int, str]], i: int, indent: int) -> tuple[Stmt | None, int]:
+    def parse_statement(
+        self, lines: list[tuple[int, str]], i: int, indent: int
+    ) -> tuple[Stmt | None, int]:
         n, line = lines[i]
         s = line.strip()
         span = self.line_span(n, line)
@@ -296,7 +314,9 @@ class Parser:
                 inv_text = inv_stripped[10:]
                 inv_pos = inv_line.index(inv_stripped) + 10
 
-                invariant = self.parse_expr_text(inv_text, inv_n, inv_line, inv_pos)
+                invariant = self.parse_expr_text(
+                    inv_text, inv_n, inv_line, inv_pos
+                )
                 j += 1
             else:
                 self.error(
@@ -311,7 +331,9 @@ class Parser:
                 var_text = var_stripped[8:]
                 var_pos = var_line.index(var_stripped) + 8
 
-                variant = self.parse_expr_text(var_text, var_n, var_line, var_pos)
+                variant = self.parse_expr_text(
+                    var_text, var_n, var_line, var_pos
+                )
                 j += 1
 
             return Stmt(
@@ -364,7 +386,9 @@ class Parser:
 
         return Span(start, start + len(line), n + 1, 1)
 
-    def parse_expr_text(self, text: str, n: int, line: str, text_pos: int) -> Expr:
+    def parse_expr_text(
+        self, text: str, n: int, line: str, text_pos: int
+    ) -> Expr:
         base = self.line_offsets[n] + text_pos
         base_col = text_pos + 1
 
@@ -398,7 +422,9 @@ class Parser:
 
             return Expr(ExprKind.ERROR, span=self.line_span(n, line))
 
-    def error(self, code: ParseIssueCode | str, message: str, span: Span) -> None:
+    def error(
+        self, code: ParseIssueCode | str, message: str, span: Span
+    ) -> None:
         self.issues.append(ParseIssue(code, message, span))
 
     def raise_if_errors(self) -> None:
@@ -444,21 +470,23 @@ class ExpressionParser:
         t = self.accept(kind)
 
         if not t:
-            raise ParseError([
-                ParseIssue(
-                    ParseIssueCode.EXPECTED_TOKEN,
-                    f"Ожидался токен {kind}",
-                    self.current.span,
-                )
-            ])
+            raise ParseError(
+                [
+                    ParseIssue(
+                        ParseIssueCode.EXPECTED_TOKEN,
+                        f"Ожидался токен {kind}",
+                        self.current.span,
+                    )
+                ]
+            )
 
         return t
 
     def recover(self) -> None:
         while self.current.kind != "EOF":
-            if (
-                self.current.kind in BinaryOperator
-                or self.current.kind in (",", ")")
+            if self.current.kind in BinaryOperator or self.current.kind in (
+                ",",
+                ")",
             ):
                 return
 
@@ -503,9 +531,9 @@ class ExpressionParser:
 
                 next_min_prec = (
                     prec
-                    if op.kind in (
-                        BinaryOperator.IMPLICATION, BinaryOperator.POW
-                    ) else prec + 1
+                    if op.kind
+                    in (BinaryOperator.IMPLICATION, BinaryOperator.POW)
+                    else prec + 1
                 )
 
                 right = self.expression(next_min_prec)
@@ -585,13 +613,15 @@ class ExpressionParser:
                 typ = self.expect("IDENT")
 
                 if typ.value not in TYPES:
-                    raise ParseError([
-                        ParseIssue(
-                            ParseIssueCode.QUANTIFIER_TYPE,
-                            "Неизвестный тип переменной квантора",
-                            typ.span,
-                        )
-                    ])
+                    raise ParseError(
+                        [
+                            ParseIssue(
+                                ParseIssueCode.QUANTIFIER_TYPE,
+                                "Неизвестный тип переменной квантора",
+                                typ.span,
+                            )
+                        ]
+                    )
 
                 name = self.expect("IDENT")
                 self.expect(":")
@@ -622,13 +652,15 @@ class ExpressionParser:
 
             if self.accept("("):
                 if t.value not in BUILTINS:
-                    raise ParseError([
-                        ParseIssue(
-                            ParseIssueCode.UNKNOWN_BUILTIN,
-                            f"Неизвестная встроенная функция: {t.value}",
-                            t.span,
-                        )
-                    ])
+                    raise ParseError(
+                        [
+                            ParseIssue(
+                                ParseIssueCode.UNKNOWN_BUILTIN,
+                                f"Неизвестная встроенная функция: {t.value}",
+                                t.span,
+                            )
+                        ]
+                    )
                 args = []
 
                 if self.current.kind != ")":
@@ -667,13 +699,15 @@ class ExpressionParser:
                 ),
             )
 
-        raise ParseError([
-            ParseIssue(
-                ParseIssueCode.EXPECTED_EXPRESSION,
-                "Ожидалось выражение",
-                t.span,
-            )
-        ])
+        raise ParseError(
+            [
+                ParseIssue(
+                    ParseIssueCode.EXPECTED_EXPRESSION,
+                    "Ожидалось выражение",
+                    t.span,
+                )
+            ]
+        )
 
 
 def parse(source: str) -> Program:
