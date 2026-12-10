@@ -5,6 +5,31 @@ from enum import StrEnum
 from typing import Any
 
 
+class BinaryOperator(StrEnum):
+    AND = "&&"
+    OR = "||"
+    IMPLICATION = "->"
+
+    EQ = "="
+    NEQ = "!="
+    LESS = "<"
+    LESS_EQ = "<="
+    GREATER = ">"
+    GREATER_EQ = ">="
+
+    ADD = "+"
+    SUB = "-"
+    MUL = "*"
+    DIV = "/"
+    MOD = "%"
+    POW = "^"
+
+
+class UnaryOperator(StrEnum):
+    NEG = "-"
+    NOT = "!"
+
+
 class ExprKind(StrEnum):
     NUMBER = "number"
     BOOL = "bool"
