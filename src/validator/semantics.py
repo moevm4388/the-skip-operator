@@ -165,6 +165,8 @@ class Semantics:
     def process_assignment(self, stmt: Stmt, state: State) -> State:
         """Обработать инструкцию присваивания переменной (с учетом версий)."""
 
+        assert stmt.kind == StmtKind.ASSIGN
+
         # Добавление версий переменных к правой части присваивания
         versioned_value = self._versionize_variables(stmt.data["value"], state)
 
@@ -197,6 +199,8 @@ class Semantics:
     def process_assume(self, stmt: Stmt, state: State) -> State:
         """Добавить условие `assume` в состояние."""
 
+        assert stmt.kind == StmtKind.ASSUME
+
         # Добавление версий переменных в условие `assume`
         condition = stmt.data["condition"]
         versioned_condition = self._versionize_variables(condition, state)
@@ -208,6 +212,8 @@ class Semantics:
 
     def process_assert(self, stmt: Stmt, state: State) -> State:
         """Добавить необходимую проверку корректности `assert`."""
+
+        assert stmt.kind == StmtKind.ASSERT
 
         # Добавление версий переменных в условие `assert`
         condition = stmt.data["condition"]
@@ -294,6 +300,8 @@ class Semantics:
 
     def process_if(self, stmt: Stmt, state: State) -> State:
         """Обработать обе ветки `if`-условия и объединить состояния."""
+
+        assert stmt.kind == StmtKind.IF
 
         # Создание двух состояний относительно ветвления
         then_state = deepcopy(state)
@@ -392,6 +400,8 @@ class Semantics:
 
     def process_while(self, stmt: Stmt, state: State) -> State:
         """Обработкать цикл `while` через инвариант и вариант."""
+
+        assert stmt.kind == StmtKind.WHILE
 
         condition = stmt.data["condition"]
         invariant = stmt.data["invariant"]
