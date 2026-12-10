@@ -14,3 +14,7 @@ package = true
 [tool.uv.build-backend]
 module-name = "parser"
 module-root = "src"
+
+[tool.mypy]
+mypy_path = "src"
+explicit_package_bases = true

@@ -2,30 +2,22 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .ast import (Expr, ExprKind, Parameter, ParameterType, Program, Span, Stmt, StmtKind)
-from .errors import ParseError, ParseIssue, ParseIssueCode
-from .lexer import Token, tokenize
-
+from parser.ast import (
+    BinaryOperator,
+    Expr,
+    ExprKind,
+    Parameter,
+    ParameterType,
+    Program,
+    Span,
+    Stmt,
+    StmtKind,
+    UnaryOperator,
+)
+from parser.errors import ParseError, ParseIssue, ParseIssueCode
+from parser.lexer import Token, tokenize
 
 TYPES = {item.value for item in ParameterType}
-
-PRECEDENCE = {
-    "->": 1,
-    "||": 2,
-    "&&": 3,
-    "=": 4,
-    "!=": 4,
-    "<": 4,
-    "<=": 4,
-    ">": 4,
-    ">=": 4,
-    "+": 5,
-    "-": 5,
-    "*": 6,
-    "/": 6,
-    "%": 6,
-    "^": 7,
-}
 
 BUILTINS = {
     "gcd", "mod", "abs", "div", "num",
@@ -465,7 +457,7 @@ class ExpressionParser:
     def recover(self) -> None:
         while self.current.kind != "EOF":
             if (
-                self.current.kind in PRECEDENCE
+                self.current.kind in BinaryOperator
                 or self.current.kind in (",", ")")
             ):
                 return
@@ -501,8 +493,8 @@ class ExpressionParser:
             self.recover()
 
         while True:
-            if self.current.kind in PRECEDENCE:
-                prec = PRECEDENCE[self.current.kind]
+            if self.current.kind in BinaryOperator:
+                prec = BinaryOperator(self.current.kind).precedence
 
                 if prec < min_prec:
                     break
@@ -510,7 +502,10 @@ class ExpressionParser:
                 op = self.take()
 
                 next_min_prec = (
-                    prec if op.kind in ("->", "^") else prec + 1
+                    prec
+                    if op.kind in (
+                        BinaryOperator.IMPLICATION, BinaryOperator.POW
+                    ) else prec + 1
                 )
 
                 right = self.expression(next_min_prec)
@@ -521,7 +516,7 @@ class ExpressionParser:
                     break
                 left = Expr(
                     ExprKind.BINARY,
-                    op.kind,
+                    BinaryOperator(op.kind),
                     [left, right],
                     Span(
                         left_span.start,
@@ -533,7 +528,7 @@ class ExpressionParser:
                 continue
 
             if self.current.kind in ("NUMBER", "IDENT", "("):
-                prec = PRECEDENCE["*"]
+                prec = BinaryOperator.MUL.precedence
 
                 if prec < min_prec:
                     break
@@ -546,7 +541,7 @@ class ExpressionParser:
                     break
                 left = Expr(
                     ExprKind.BINARY,
-                    "*",
+                    BinaryOperator.MUL,
                     [left, right],
                     Span(
                         left_span.start,
@@ -564,12 +559,12 @@ class ExpressionParser:
     def prefix(self) -> Expr:
         t = self.take()
 
-        if t.kind in ("-", "!"):
-            value = self.expression(7)
+        if t.kind in UnaryOperator:
+            value = self.expression(UnaryOperator(t.kind).precedence)
 
             return Expr(
                 ExprKind.UNARY,
-                t.kind,
+                UnaryOperator(t.kind),
                 [value],
                 Span(
                     t.span.start,
