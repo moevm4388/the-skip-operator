@@ -1,5 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
+from typing import assert_never
 
 from parser.ast import Expr, ExprKind, Program, Stmt, StmtKind
 from parser.parser import TYPES
@@ -139,21 +140,27 @@ class Semantics:
     def process_statement(self, stmt: Stmt, state: State) -> State:
         """Определить тип инструкции и вызвать соответствующий метод."""
 
-        handlers = {
-            StmtKind.ASSIGN: self.process_assignment,
-            StmtKind.ASSUME: self.process_assume,
-            StmtKind.ASSERT: self.process_assert,
-            StmtKind.IF:     self.process_if,
-            StmtKind.WHILE:  self.process_while,
-            StmtKind.SKIP:   lambda _, state: state
-        }
+        match stmt.kind:
+            case StmtKind.ASSIGN:
+                return self.process_assignment(stmt, state)
 
-        handler = handlers.get(stmt.kind)
+            case StmtKind.ASSUME:
+                return self.process_assume(stmt, state)
 
-        if handler is None:
-            raise ValueError(f"Unknown statement kind: {stmt.kind}")
+            case StmtKind.ASSERT:
+                return self.process_assert(stmt, state)
 
-        return handler(stmt, state)
+            case StmtKind.IF:
+                return self.process_if(stmt, state)
+
+            case StmtKind.WHILE:
+                return self.process_while(stmt, state)
+
+            case StmtKind.SKIP:
+                return state
+
+            case _:
+                assert_never(stmt.kind)
 
     def process_assignment(self, stmt: Stmt, state: State) -> State:
         """Обработать инструкцию присваивания переменной (с учетом версий)."""
