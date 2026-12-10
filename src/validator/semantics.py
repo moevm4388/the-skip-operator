@@ -12,6 +12,7 @@ from parser.ast import (
     UnaryOperator,
 )
 from parser.parser import TYPES
+from validator.errors import SemanticError, SemanticIssue, SemanticIssueCode
 from validator.state import State
 from validator.vc import VCGenerator
 
@@ -39,6 +40,15 @@ class Semantics:
         """Версионизировать переменные выражения в соответствии со `State`."""
 
         if expr.kind == ExprKind.VARIABLE:
+            if expr.value not in state.versions:
+                raise SemanticError(
+                    SemanticIssue(
+                        code=SemanticIssueCode.UNDEFINED_VARIABLE,
+                        message=f"Variable '{expr.value}' is not defined!",
+                        span=expr.span
+                    )
+                )
+
             version = state.versions[expr.value]
             new_name = self._versioned_name(expr.value, version)
 
@@ -111,15 +121,29 @@ class Semantics:
         # Проверка выходных переменных
         for output in program.outputs:
             if output.name not in exit_state.versions:
-                raise ValueError(
-                    f"Output variable '{output.name}' is not defined!"
+                raise SemanticError(
+                    SemanticIssue(
+                        code=SemanticIssueCode.UNDEFINED_VARIABLE,
+                        message=(
+                            f"Output variable '{output.name}' "
+                            "is not defined!"
+                        ),
+                        span=output.span
+                    )
                 )
 
             if exit_state.types[output.name] != output.type_name:
-                raise ValueError(
-                    f"Output variable '{output.name}' has incorrect type!\n"
-                    f"Actually: {exit_state.types[output.name]}\n"
-                    f"Expected: {output.type_name}"
+                raise SemanticError(
+                    SemanticIssue(
+                        code=SemanticIssueCode.OUTPUT_TYPE_MISMATCH,
+                        message=(
+                            f"Output variable '{output.name}' "
+                            "has incorrect type!\n"
+                            f"Actually: {exit_state.types[output.name]}\n"
+                            f"Expected: {output.type_name}"
+                        ),
+                        span=output.span
+                    )
                 )
 
         if program.output_condition is not None:
@@ -343,10 +367,17 @@ class Semantics:
             else_type = else_state.types[name]
 
             if then_type != else_type:
-                raise TypeError(
-                    f"Variable {name} has diff types in if-else branches:\n"
-                    f"\t{then_type} in THEN\n"
-                    f"\t{else_type} in ELSE"
+                raise SemanticError(
+                    SemanticIssue(
+                        code=SemanticIssueCode.BRANCH_TYPE_MISMATCH,
+                        message=(
+                            f"Variable {name} has diff types "
+                            "in if-else branches:\n"
+                            f"\t{then_type} in THEN\n"
+                            f"\t{else_type} in ELSE"
+                        ),
+                        span=stmt.span
+                    )
                 )
 
             merged_types[name] = then_type
