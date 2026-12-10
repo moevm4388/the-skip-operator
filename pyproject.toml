@@ -19,6 +19,9 @@ module-root = "src"
 mypy_path = "src"
 explicit_package_bases = true
 
+[tool.ruff]
+line-length = 79
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
