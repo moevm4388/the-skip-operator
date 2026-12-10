@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import assert_never
 
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -24,10 +25,47 @@ class BinaryOperator(StrEnum):
     MOD = "%"
     POW = "^"
 
+    @property
+    def precedence(self) -> int:
+        """Возвращает приоритет бинарной операции."""
+        match self:
+            case BinaryOperator.IMPLICATION:
+                return 1
+            case BinaryOperator.OR:
+                return 2
+            case BinaryOperator.AND:
+                return 3
+            case (
+                BinaryOperator.EQ |
+                BinaryOperator.NEQ |
+                BinaryOperator.LESS |
+                BinaryOperator.LESS_EQ |
+                BinaryOperator.GREATER |
+                BinaryOperator.GREATER_EQ
+            ):
+                return 4
+            case BinaryOperator.ADD | BinaryOperator.SUB:
+                return 5
+            case (
+                BinaryOperator.MUL |
+                BinaryOperator.DIV |
+                BinaryOperator.MOD
+            ):
+                return 6
+            case BinaryOperator.POW:
+                return 7
+            case _:
+                assert_never(self)
+
 
 class UnaryOperator(StrEnum):
     NEG = "-"
     NOT = "!"
+
+    @property
+    def precedence(self) -> int:
+        """Возвращает приоритет унарной операции."""
+        return 7
 
 
 class ExprKind(StrEnum):

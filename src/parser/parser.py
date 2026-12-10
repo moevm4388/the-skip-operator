@@ -19,24 +19,6 @@ from parser.lexer import Token, tokenize
 
 TYPES = {item.value for item in ParameterType}
 
-PRECEDENCE = {
-    BinaryOperator.IMPLICATION: 1,
-    BinaryOperator.OR: 2,
-    BinaryOperator.AND: 3,
-    BinaryOperator.EQ: 4,
-    BinaryOperator.NEQ: 4,
-    BinaryOperator.LESS: 4,
-    BinaryOperator.LESS_EQ: 4,
-    BinaryOperator.GREATER: 4,
-    BinaryOperator.GREATER_EQ: 4,
-    BinaryOperator.ADD: 5,
-    BinaryOperator.SUB: 5,
-    BinaryOperator.MUL: 6,
-    BinaryOperator.DIV: 6,
-    BinaryOperator.MOD: 6,
-    BinaryOperator.POW: 7,
-}
-
 BUILTINS = {
     "gcd", "mod", "abs", "div", "num",
     "denom", "frac", "deg", "coeff", "set_coeff", "set_coef",
@@ -475,7 +457,7 @@ class ExpressionParser:
     def recover(self) -> None:
         while self.current.kind != "EOF":
             if (
-                self.current.kind in PRECEDENCE
+                self.current.kind in BinaryOperator
                 or self.current.kind in (",", ")")
             ):
                 return
@@ -511,8 +493,8 @@ class ExpressionParser:
             self.recover()
 
         while True:
-            if self.current.kind in PRECEDENCE:
-                prec = PRECEDENCE[BinaryOperator(self.current.kind)]
+            if self.current.kind in BinaryOperator:
+                prec = BinaryOperator(self.current.kind).precedence
 
                 if prec < min_prec:
                     break
@@ -546,7 +528,7 @@ class ExpressionParser:
                 continue
 
             if self.current.kind in ("NUMBER", "IDENT", "("):
-                prec = PRECEDENCE[BinaryOperator.MUL]
+                prec = BinaryOperator.MUL.precedence
 
                 if prec < min_prec:
                     break
@@ -577,8 +559,8 @@ class ExpressionParser:
     def prefix(self) -> Expr:
         t = self.take()
 
-        if t.kind in (UnaryOperator.NEG, UnaryOperator.NOT):
-            value = self.expression(7)
+        if t.kind in UnaryOperator:
+            value = self.expression(UnaryOperator(t.kind).precedence)
 
             return Expr(
                 ExprKind.UNARY,
