@@ -1,85 +1,113 @@
-"""Интерфейс VC-генератора"""
-from parser.ast import Expr
+from parser.ast import Expr, ExprKind
 from validator.state import State
-
+IS_INT = "is_int"
 
 class VCGenerator:
-    """
-    P.S. Все передаваемые выражения уже содержат версии переменных
-    (индексы: например, x_1 или y_3). Условия состояния State объединяются
-    через логическое "И".
-    """
+    """Генератор условий корректности."""
 
     def __init__(self) -> None:
+        #Список уже построенных vc
         self._verification_conditions: list[Expr] = []
 
-    def _add_vc(self, state: State, predicate: Expr) -> None:
-        """Сформировать и сохранить VC на основе состояния и предиката."""
+    @staticmethod
+    def _conjoin(conditions: list[Expr]) -> Expr | None:
+        """Соединение списка через &&"""
+        if not conditions:
+            return None
 
-        # Сформировать выражение (state => predicate)
-        # и сохранить его. Использовать как общий метод.
-        # В специальных методах ниже можно формировать `predicate`
-        # и передавать его вместе с состоянием state, а здесь
-        # выполнять всю общую работу.
-        ...
+        result = conditions[0]
+
+        for condition in conditions[1:]:
+            result = Expr.binary(operator="&&", left=result, right=condition)
+
+        return result
+
+    @staticmethod
+    def _is_int(value: Expr) -> Expr:
+        """Построение узела CALL, значение - целое число"""
+        return Expr(kind=ExprKind.CALL, value=IS_INT, args=[value])
+
+    @classmethod
+    def _non_negative_integer(cls, value: Expr) -> Expr:
+        """Построение предиката, значение - целое неотрицательное число"""
+
+        return Expr.binary(
+            operator="&&",
+            left=Expr.binary(
+                operator=">=", left=value, right=Expr.number(number="0")
+            ),
+            right=cls._is_int(value)
+        )
+
+    @classmethod
+    def _type_predicate(cls, value: Expr, type_name: str) -> Expr | None:
+        """Построение предиката, значение - type_name"""
+        if type_name == "nat":
+            return cls._non_negative_integer(value)
+
+        if type_name == "int":
+            return cls._is_int(value)
+
+        return None
+
+    def _add_vc(self, state: State, predicate: Expr) -> None:
+        """Построить и сохранить VC на основе состояния и предиката"""
+
+        premise = self._conjoin(state.conditions)
+
+        if premise is None:
+            vc = predicate
+        else:
+            vc = Expr.binary(operator="->", left=premise, right=predicate)
+
+        self._verification_conditions.append(vc)
 
     def get_conditions(self) -> list[Expr]:
-        """Вернуть список сформированных VC."""
-        ...
+        """Вернуть копию списка"""
+
+        return list(self._verification_conditions)
 
     def clear(self) -> None:
-        """Очистить список сформированных VC."""
-        # TODO: Раскомментировать этот метод в semantics.py::process_program()
-        ...
+        """Отчистить список"""
 
-    def check_assignment(
-        self, state: State, value: Expr, type_name: str
-    ) -> None:
-        """Проверить соответствие присваиваемого значения типу."""
+        self._verification_conditions.clear()
 
-        # Сформировать выражение:
-        #
-        # state   =>   (value имеет тип type_name)
-        ...
+    def check_assignment(self, state: State, value: Expr, type_name: str) -> None:
+        """Проверить, что присваемое значение, соответсвует типу"""
+
+        predicate = self._type_predicate(value, type_name)
+
+        if predicate is not None:
+            self._add_vc(state, predicate)
 
     def check_assert(self, state: State, condition: Expr) -> None:
-        """Проверить выполнение утверждения `assert`."""
+        """Проверить, что assert выполняется"""
 
-        # Сформировать выражение:
-        #
-        # state   =>   condition
-        ...
+        self._add_vc(state, condition)
 
     def check_invariant(self, state: State, invariant: Expr) -> None:
-        """Проверить выполнение инварианта в состоянии `state`."""
+        """Проверить, что инвариант выполняется в состоянии state"""
+        #Вызывается до входа в цикл и после тела
 
-        # Сформировать выражение:
-        #
-        # state   =>   invariant
-        ...
+        self._add_vc(state, invariant)
 
     def check_variant(self, state: State, variant: Expr) -> None:
-        """Проверить, что вариант является целым неотрицательным числом."""
-
-        # Сформировать выражение:
-        #
-        # state   =>   (variant - неотрицательное И variant - целое число)
-        ...
+        """Проверить, что вариант цикла это целое неотрицательное число"""
+        self._add_vc(state, self._non_negative_integer(variant))
 
     def check_variant_decrease(
         self, state: State, variant_before: Expr, variant_after: Expr
     ) -> None:
-        """Проверить, что вариант строго уменьшается."""
+        """Проверить, что вариант строго уменьшается за одну итерацию"""
 
-        # Сформировать выражение:
-        #
-        # state   =>  (вариант строго уменьшается)
-        ...
+        self._add_vc(
+            state,
+            Expr.binary(
+                operator="<", left=variant_after, right=variant_before
+            )
+        )
 
     def check_output(self, state: State, condition: Expr) -> None:
-        """Проверить выполнение выходного условия программы."""
+        """Проверить, что выходное условие программы выполняется"""
 
-        # Сформировать выражение:
-        #
-        # state   =>   condition
-        ...
+        self._add_vc(state, condition)

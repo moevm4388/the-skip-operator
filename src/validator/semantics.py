@@ -110,7 +110,7 @@ class Semantics:
 
         # Очистка счетчиков версий и VC-генератора
         self._version_counters.clear()
-        # * self._vc_generator.clear()
+        self._vc_generator.clear()
 
         # Начальное состояние программы
         initial_state = self.initialize_state(program)
@@ -150,12 +150,10 @@ class Semantics:
             output_condition = self._versionize_variables(
                 program.output_condition, exit_state
             )
-
-            # TODO (VC): Проверить, что выходное условие программы
-            # TODO       выполняется при итоговом состоянии
-            # *     self._vc_generator.check_output(
-            # *         exit_state, output_condition
-            # *     )
+            #Проверка, что выходное условие выполнеятся при итоговом состоянии
+            self._vc_generator.check_output(
+                exit_state, output_condition
+            )
 
         return exit_state
 
@@ -219,12 +217,10 @@ class Semantics:
         state.conditions.append(assignment_condition)
         state.types[name] = type_name
 
-        # TODO (VC): Проверить, что присваиваемое значение (правая часть)
-        # TODO       соответствует ограничениям объявленного типа переменной
-        # TODO       (левой части)
-        # *     self._vc_generator.check_assignment(
-        # *         state, versioned_value, type_name
-        # *     )
+        #Проверка соответствует ли правая часть левой
+        self._vc_generator.check_assignment(
+            state, versioned_value, type_name
+        )
 
         return state
 
@@ -250,11 +246,8 @@ class Semantics:
         # Добавление версий переменных в условие `assert`
         condition = stmt.data["condition"]
         versioned_condition = self._versionize_variables(condition, state)
-
-        # TODO (VC): Проверить, что условие assert выполняется
-        # TODO       (versioned_condition) при текущем состоянии программы
-        # TODO       (state)
-        # *     self._vc_generator.check_assert(state, versioned_condition)
+        #Проверка того, что условие 'assert' выполняется
+        self._vc_generator.check_assert(state, versioned_condition)
 
         state.conditions.append(versioned_condition)
 
@@ -448,10 +441,8 @@ class Semantics:
         variant   = stmt.data["variant"]
 
         invariant_entry = self._versionize_variables(invariant, state)
-
-        # TODO (VC): Проверить, что инвариант (invariant_entry) выполняется до
-        # TODO       входа в цикл (состояние state)
-        # *     self._vc_generator.check_invariant(state, invariant_entry)
+        #Проверка того, что инвариант выполняется до входа в цикл
+        self._vc_generator.check_invariant(state, invariant_entry)
 
         body = stmt.data["body"]
         modified_variables = (
@@ -473,32 +464,35 @@ class Semantics:
             [condition_iteration, invariant_iteration]
         )
 
-        variant_before = self._versionize_variables(variant, iteration_state)
+        variant_before = None
 
-        # TODO (VC): Проверить, что вариант цикла является целым
-        # TODO       неотрицательным числом (variant_before) в начале
-        # TODO       итерации (iteration_state)
-        # *     self._vc_generator.check_variant(
-        # *         iteration_state, variant_before
-        # *     )
+        if variant is not None:
+            variant_before = self._versionize_variables(
+                variant, iteration_state
+            )
+
+            #Проверка того, что вариант цикла является целым неотрицательным числом в начале итерации
+            self._vc_generator.check_variant(
+                iteration_state, variant_before
+            )
 
         iteration_state = self.process_block(body, iteration_state)
 
         variant_after = self._versionize_variables(variant, iteration_state)
         invariant_after = self._versionize_variables(invariant, iteration_state)
+        #Проверка того, что инвариант сохраняется после тела цикла
+        self._vc_generator.check_invariant(
+            iteration_state, invariant_after
+        )
+        #Проверка того, что значение варианта строго уменьшается, после выполнения цикла
+        if variant is not None:
+            variant_after = self._versionize_variables(
+                variant, iteration_state
+            )
 
-        # TODO (VC): Проверить, что инвариант (invariant_after) сохраняется
-        # TODO       после выполнения тела цикла (iteration_state)
-        # *     self._vc_generator.check_invariant(
-        # *         iteration_state, invariant_after
-        # *     )
-
-        # TODO (VC): Проверить, что значение варианта (variant_after) строго
-        # TODO       уменьшается после выполнения тела цикла (variant_before)
-        # TODO       (состояние iteration_state)
-        # *     self._vc_generator.check_variant_decrease(
-        # *         iteration_state, variant_before, variant_after
-        # *     )
+            self._vc_generator.check_variant_decrease(
+                iteration_state, variant_before, variant_after
+            )
 
         # Формируем конечное состояние после выхода из цикла
         exit_state = self._refresh_versions(state, modified_variables)
