@@ -1,0 +1,9 @@
+input bool flag1, bool flag2 : true
+
+bool result = false
+if flag1 && flag2:
+    bool result = true
+else:
+    bool result = false
+
+output bool result : result = (flag1 && flag2)

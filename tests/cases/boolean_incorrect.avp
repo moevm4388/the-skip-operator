@@ -1,0 +1,5 @@
+input bool flag1, bool flag2 : true
+
+bool result = true
+
+output bool result : result = (flag1 && flag2)

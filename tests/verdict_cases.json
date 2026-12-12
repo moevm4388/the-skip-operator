@@ -1,0 +1,57 @@
+[
+  {
+    "path": "examples/gcd/correct.avp",
+    "expected_verdict": "Proved",
+    "check": "Проверка инварианта и варианта цикла Евклида. Результат положителен и равен НОД исходных чисел."
+  },
+  {
+    "path": "examples/gcd/incorrect.avp",
+    "expected_verdict": "Failed",
+    "check": "При a = 0 и b = 0 предусловие выполнено, цикл пропускается, а результат 0 нарушает постусловие. Валидатор задаёт nat ограничением >= 0."
+  },
+  {
+    "path": "examples/derivative/correct.avp",
+    "expected_verdict": "Proved",
+    "check": "Проверка инварианта по обработанным коэффициентам и постусловия с квантором всеобщности. Для константы и нулевого многочлена производная равна нулю."
+  },
+  {
+    "path": "examples/derivative/incorrect.avp",
+    "expected_verdict": "Failed",
+    "check": "На входе 3x² + 2x + 1 множитель i даёт 3x вместо 6x + 2. Уже после первой итерации коэффициент при x⁰ равен 0 вместо 2."
+  },
+  {
+    "path": "examples/simplify/correct.avp",
+    "expected_verdict": "Proved",
+    "check": "После деления числителя и знаменателя на НОД значение дроби сохраняется, дробь несократима, знаменатель положителен."
+  },
+  {
+    "path": "examples/simplify/incorrect.avp",
+    "expected_verdict": "Failed",
+    "check": "Сокращается только числитель. Вход 2/4 даёт 1/4 вместо 1/2, что нарушает сохранение значения при представлении дроби без автоматического сокращения."
+  },
+  {
+    "path": "tests/cases/while_false.avp",
+    "expected_verdict": "Proved",
+    "check": "Условие цикла ложно, поэтому тело не меняет result. Проверка сохранения инварианта учитывает недостижимость тела."
+  },
+  {
+    "path": "tests/cases/nested_loops.avp",
+    "expected_verdict": "Proved",
+    "check": "Внутренний цикл обнуляет j и сохраняет i. Внешний цикл восстанавливает свой инвариант и при выходе оба счётчика равны нулю."
+  },
+  {
+    "path": "tests/cases/assume_false.avp",
+    "expected_verdict": "Proved",
+    "check": "Входы допустимы, но assume false исключает все дальнейшие состояния. Без учёта assume постусловие result != x было бы ложным для каждого входа."
+  },
+  {
+    "path": "tests/cases/boolean_correct.avp",
+    "expected_verdict": "Proved",
+    "check": "Ветвление вычисляет flag1 && flag2 для всех четырёх комбинаций. Z3 и пропозициональный решатель должны доказать один и тот же булев VC."
+  },
+  {
+    "path": "tests/cases/boolean_incorrect.avp",
+    "expected_verdict": "Failed",
+    "check": "Присваивание true нарушает постусловие, если хотя бы один флаг ложен. Каждая возвращённая модель должна удовлетворять этому условию."
+  }
+]
