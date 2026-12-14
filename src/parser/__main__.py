@@ -9,7 +9,9 @@ from . import ParseError, parse, program_to_dict
 
 
 def main() -> int:
-    cli = argparse.ArgumentParser(description="Парсер аннотированного алгоритмического языка")
+    cli = argparse.ArgumentParser(
+        description="Парсер аннотированного алгоритмического языка"
+    )
     cli.add_argument(
         "file",
         nargs="?",

@@ -1,9 +1,8 @@
 from __future__ import annotations
-from typing import assert_never
 
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, assert_never
 
 
 class BinaryOperator(StrEnum):
@@ -36,21 +35,17 @@ class BinaryOperator(StrEnum):
             case BinaryOperator.AND:
                 return 3
             case (
-                BinaryOperator.EQ |
-                BinaryOperator.NEQ |
-                BinaryOperator.LESS |
-                BinaryOperator.LESS_EQ |
-                BinaryOperator.GREATER |
-                BinaryOperator.GREATER_EQ
+                BinaryOperator.EQ
+                | BinaryOperator.NEQ
+                | BinaryOperator.LESS
+                | BinaryOperator.LESS_EQ
+                | BinaryOperator.GREATER
+                | BinaryOperator.GREATER_EQ
             ):
                 return 4
             case BinaryOperator.ADD | BinaryOperator.SUB:
                 return 5
-            case (
-                BinaryOperator.MUL |
-                BinaryOperator.DIV |
-                BinaryOperator.MOD
-            ):
+            case BinaryOperator.MUL | BinaryOperator.DIV | BinaryOperator.MOD:
                 return 6
             case BinaryOperator.POW:
                 return 7
@@ -109,7 +104,7 @@ class Span:
 class Expr:
     kind: ExprKind
     value: Any = None
-    args: list["Expr"] = field(default_factory=list)
+    args: list[Expr] = field(default_factory=list)
     span: Span | None = None
 
     def __post_init__(self) -> None:
@@ -120,59 +115,36 @@ class Expr:
         cls,
         kind: ExprKind,
         value: Any,
-        args: list["Expr"] | None = None,
-        span: Span | None = None
-    ) -> "Expr":
+        args: list[Expr] | None = None,
+        span: Span | None = None,
+    ) -> Expr:
 
         return cls(
             kind=kind,
             value=value,
             args=args if args is not None else [],
-            span=span
+            span=span,
         )
 
     @classmethod
-    def number(
-        cls,
-        number: str,
-        span: Span | None = None
-    ) -> "Expr":
+    def number(cls, number: str, span: Span | None = None) -> Expr:
 
-        return cls.from_kind(
-            kind=ExprKind.NUMBER, value=number, span=span
-        )
+        return cls.from_kind(kind=ExprKind.NUMBER, value=number, span=span)
 
     @classmethod
-    def bool(
-        cls,
-        value: bool,
-        span: Span | None = None
-    ) -> "Expr":
+    def bool(cls, value: bool, span: Span | None = None) -> Expr:
 
-        return cls.from_kind(
-            kind=ExprKind.BOOL, value=value, span=span
-        )
-
+        return cls.from_kind(kind=ExprKind.BOOL, value=value, span=span)
 
     @classmethod
-    def variable(
-        cls,
-        name: str,
-        span: Span | None = None
-    ) -> "Expr":
+    def variable(cls, name: str, span: Span | None = None) -> Expr:
 
-        return cls.from_kind(
-            kind=ExprKind.VARIABLE, value=name, span=span
-        )
+        return cls.from_kind(kind=ExprKind.VARIABLE, value=name, span=span)
 
     @classmethod
     def binary(
-        cls,
-        operator: str,
-        left: "Expr",
-        right: "Expr", 
-        span: Span | None = None
-    ) -> "Expr":
+        cls, operator: str, left: Expr, right: Expr, span: Span | None = None
+    ) -> Expr:
 
         return cls.from_kind(
             kind=ExprKind.BINARY, value=operator, args=[left, right], span=span
@@ -180,11 +152,8 @@ class Expr:
 
     @classmethod
     def unary(
-        cls,
-        operator: str,
-        operand: "Expr",
-        span: Span | None = None
-    ) -> "Expr":
+        cls, operator: str, operand: Expr, span: Span | None = None
+    ) -> Expr:
 
         return cls.from_kind(
             kind=ExprKind.UNARY, value=operator, args=[operand], span=span
