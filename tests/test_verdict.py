@@ -1,4 +1,4 @@
-"""Regression through the public interfaces of PRs 5 and 6."""
+"""Сквозная проверка программ с аннотациями"""
 import json
 from fractions import Fraction
 from itertools import product
@@ -9,6 +9,7 @@ from random import Random
 import pytest
 from parser import Expr, parse
 from validator import Semantics, VCGenerator
+pytest.importorskip("z3_adapter", reason="Verdict tests require the Z3 adapter", exc_type=ModuleNotFoundError)
 from z3_adapter import Failed, Proved, Unknown, Z3Adapter
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +37,7 @@ def verify(source):
     Semantics(generator).process_program(program)
     vcs = generator.get_conditions()
     assert vcs, "No VCs generated"
-    # Exit State loses loop locals. The fixtures use one type per base name.
+    # При выходе из состояния теряются локальные переменные цикла. В фиксаторах используется по одному типу на каждое базовое имя.
     types = {p.name: p.type_name for p in program.inputs}
     for name, kind in declarations(program.body):
         assert types.setdefault(name, kind) == kind
@@ -49,7 +50,7 @@ def verify(source):
 
 
 def refutes(path, model):
-    """Replay the fixture's algorithm on inputs only, ignoring solver outputs."""
+    """Повторить выполнение алгоритма задачи только для входных данных, игнорируя результаты работы решателя"""
     if path.startswith("examples/gcd/"):
         a, b = model["a"], model["b"]
         assert type(a) is type(b) is int and min(a, b) >= 0
@@ -102,7 +103,7 @@ def test_unknown_preserves_reason():
 
 @pytest.mark.parametrize("seed", range(100))
 def test_boolean_program(seed):
-    """Generate nested branches and compare with exhaustive truth tables."""
+    """Сгенерировать вложенные ветви и сравнить их с исчерпывающими таблицами истинности"""
     rng = Random(seed)
 
     def tree(depth):
@@ -156,3 +157,20 @@ output poly q : coeff(q, 0) = 1""")
     coefficient = Expr(kind="call", value="coeff", args=[call, Expr.number("0")])
     vc = Expr.binary("=", coefficient, Expr.number("1"))
     assert isinstance(Z3Adapter().check(vc, {"p": "poly"}), Proved)
+
+
+@pytest.mark.parametrize("case, initial, expected", [
+    ("integer", 1, Proved),
+    ("half", 1, Failed),
+    ("reciprocal", 2, Failed),
+])
+def test_loop_variant(case, initial, expected):
+    """Убывающая неотрицательная дробь не обязательно должна стремиться к нулю"""
+    source = (ROOT / f"tests/cases/variant_{case}.avp").read_text(encoding="utf-8")
+    result = verify(source)
+    assert isinstance(result, expected), result
+    if isinstance(result, Failed):
+        n = result.model["n"]
+        assert n == initial
+        value = Fraction(n, 2) if case == "half" else Fraction(1, n)
+        assert value > 0 and value.denominator != 1
