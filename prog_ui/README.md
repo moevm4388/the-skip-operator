@@ -100,3 +100,59 @@ examples/demo_report.json
 | `proved` | Доказано |
 | `failed` | Опровергнуто / Провалено |
 | `unknown` | Неизвестно |
+
+Значения должны передаваться именно в таком формате.
+
+### 5.4. Пример JSON
+
+Ниже приведён пример ожидаемой структуры входного файла:
+
+```json
+{
+  "functions": [
+    {
+      "function_name": "gcd_broken",
+      "verdict": "failed",
+      "source": "input nat a, nat b\nnat result = 0\nassert result > 0\noutput result",
+      "message": "Обнаружено нарушение постусловия.",
+      "vcs": [
+        {
+          "name": "VC1",
+          "description": "Проверка предусловия",
+          "formula": "a >= 0 && b >= 0",
+          "status": "proved",
+          "line": 1,
+          "counterexample": null,
+          "reason": null
+        },
+        {
+          "name": "VC2",
+          "description": "Проверка assert",
+          "formula": "result > 0",
+          "status": "failed",
+          "line": 3,
+          "counterexample": {
+            "a": 0,
+            "b": 5,
+            "result": 0
+          },
+          "reason": "Утверждение нарушается."
+        },
+        {
+          "name": "VC3",
+          "description": "Проверка постусловия",
+          "formula": "result > 0",
+          "status": "failed",
+          "line": 4,
+          "counterexample": {
+            "a": 0,
+            "b": 5,
+            "result": 0
+          },
+          "reason": "Постусловие не выполняется."
+        }
+      ]
+    }
+  ]
+}
+```
