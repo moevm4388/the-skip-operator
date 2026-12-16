@@ -1,5 +1,6 @@
 from parser.ast import Expr
-from z3_adapter import Failed, Proved, Unknown, Z3Adapter
+from z3_adapter import Failed, Proved, Unknown, Z3Adapter, Z3Solver
+from unittest.mock import Mock
 
 
 def test_check_proved():
@@ -281,3 +282,30 @@ def test_empty_input_variables():
 
     assert isinstance(result, Failed)
     assert result.model == {}
+
+
+def test_adapter_dependency_injection():
+    solver = Mock(spec=Z3Solver)
+    solver.check.return_value = Proved()
+
+    adapter = Z3Adapter(solver=solver)
+
+    result = adapter.check(
+        Expr.bool(True),
+        {},
+    )
+
+    assert isinstance(result, Proved)
+    solver.check.assert_called_once()
+
+
+def test_adapter_default_solver():
+    adapter = Z3Adapter()
+
+    assert isinstance(adapter._solver, Z3Solver)
+
+
+def test_adapter_custom_timeout():
+    adapter = Z3Adapter(timeout_ms=10000)
+
+    assert adapter._solver._timeout_ms == 10000

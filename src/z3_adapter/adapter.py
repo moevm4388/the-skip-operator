@@ -1,7 +1,7 @@
 import z3
 
 from collections.abc import Iterable
-from parser.ast import Expr
+from parser.ast import Expr, ParameterType
 from .result import Failed, Proved, Unknown, VerificationResult
 from .solver import Z3Solver
 from .translator import TranslationError, Z3Translator
@@ -11,8 +11,16 @@ from .model import default_value
 class Z3Adapter:
     """Адаптер между VC-генератором и решателем Z3."""
 
-    def __init__(self, timeout_ms: int = 5000) -> None:
-        self._solver = Z3Solver(timeout_ms=timeout_ms)
+    def __init__(
+            self,
+            timeout_ms: int = 5000,
+            solver: Z3Solver | None = None,
+    ) -> None:
+        self._solver = (
+            solver
+            if solver is not None
+            else Z3Solver(timeout_ms=timeout_ms)
+        )
 
     def check(
         self,
@@ -53,7 +61,7 @@ class Z3Adapter:
                         model[name] = result.model[versioned_name]
                     else:
                         model[name] = default_value(
-                            variable_types[versioned_name]
+                            ParameterType(variable_types[versioned_name])
                         )
 
                 return Failed(model=model)

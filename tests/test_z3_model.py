@@ -1,7 +1,9 @@
 import z3
+import pytest
 
+from parser.ast import ParameterType
 from z3_adapter import Z3Solver, Failed
-from z3_adapter.model import extract_model, collect_free_variables
+from z3_adapter.model import extract_model, collect_free_variables, default_value
 from z3_adapter.types import (
     RatSort,
     PolySort,
@@ -159,3 +161,23 @@ def test_solver_rational_counterexample():
 
     assert isinstance(result, Failed)
     assert result.model == {"r": "2/4"}
+
+
+@pytest.mark.parametrize(
+    "variable_type, expected",
+    [
+        (ParameterType.NAT, 0),
+        (ParameterType.INT, 0),
+        (ParameterType.BOOL, False),
+        (ParameterType.RAT, "0/1"),
+        (
+            ParameterType.POLY,
+            {
+                "degree": 0,
+                "coefficients": ["0/1"],
+            },
+        ),
+    ],
+)
+def test_default_value(variable_type, expected):
+    assert default_value(variable_type) == expected

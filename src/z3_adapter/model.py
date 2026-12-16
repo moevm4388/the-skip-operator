@@ -1,5 +1,6 @@
 import z3
 
+from parser.ast import ParameterType
 from .types import (
     is_rat,
     is_poly,
@@ -105,20 +106,20 @@ def collect_free_variables(formula):
     return variables
 
 
-def default_value(variable_type: str):
+def default_value(variable_type: ParameterType):
     """Допустимое значение переменной заданного типа."""
 
     match variable_type:
-        case "nat" | "int":
+        case ParameterType.NAT | ParameterType.INT:
             return 0
 
-        case "bool":
+        case ParameterType.BOOL:
             return False
 
-        case "rat":
+        case ParameterType.RAT:
             return "0/1"
 
-        case "poly":
+        case ParameterType.POLY:
             return {
                 "degree": 0,
                 "coefficients": ["0/1"],
