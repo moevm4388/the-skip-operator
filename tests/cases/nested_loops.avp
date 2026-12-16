@@ -1,0 +1,14 @@
+input int n : n >= 0
+
+int i = n
+int j = 0
+
+while i > 0:
+    int j = 2
+    while j > 0:
+        int j = j - 1
+    invariant j >= 0 && j <= 2 && i > 0
+    int i = i - 1
+invariant i >= 0 && j = 0
+
+output int i, int j : i = 0 && j = 0

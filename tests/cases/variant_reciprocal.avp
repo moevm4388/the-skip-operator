@@ -1,0 +1,8 @@
+input int n : n = 2
+
+while n > 0:
+    int n = n + 1
+invariant n >= 2
+variant frac(1, n)
+
+output int n : true
