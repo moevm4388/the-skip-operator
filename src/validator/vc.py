@@ -26,9 +26,7 @@ class VCGenerator:
     def _non_negative_integer(cls, value: Expr) -> Expr:
         """Построение предиката, значение - целое неотрицательное число"""
 
-        return left=Expr.binary(
-            operator=">=", left=value, right=Expr.number(number="0")
-        )
+        return Expr.binary(operator=">=", left=value, right=Expr.number(number="0"))
 
     @classmethod
     def _type_predicate(cls, value: Expr, type_name: str) -> Expr | None:
