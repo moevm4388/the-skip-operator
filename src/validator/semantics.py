@@ -440,8 +440,8 @@ class Semantics:
         invariant = stmt.data["invariant"]
         variant   = stmt.data["variant"]
 
+        # Проверка того, что инвариант выполняется до входа в цикл
         invariant_entry = self._versionize_variables(invariant, state)
-        #Проверка того, что инвариант выполняется до входа в цикл
         self._vc_generator.check_invariant(state, invariant_entry)
 
         body = stmt.data["body"]
@@ -471,20 +471,18 @@ class Semantics:
                 variant, iteration_state
             )
 
-            #Проверка того, что вариант цикла является целым неотрицательным числом в начале итерации
-            self._vc_generator.check_variant(
-                iteration_state, variant_before
-            )
+            # Проверка того, что вариант цикла является целым неотрицательным
+            # числом в начале итерации
+            self._vc_generator.check_variant(iteration_state, variant_before)
 
         iteration_state = self.process_block(body, iteration_state)
 
-        variant_after = self._versionize_variables(variant, iteration_state)
+        # Проверка того, что инвариант сохраняется после тела цикла
         invariant_after = self._versionize_variables(invariant, iteration_state)
-        #Проверка того, что инвариант сохраняется после тела цикла
-        self._vc_generator.check_invariant(
-            iteration_state, invariant_after
-        )
-        #Проверка того, что значение варианта строго уменьшается, после выполнения цикла
+        self._vc_generator.check_invariant(iteration_state, invariant_after)
+
+        # Проверка того, что значение варианта строго уменьшается, после
+        # выполнения цикла
         if variant is not None:
             variant_after = self._versionize_variables(
                 variant, iteration_state

@@ -1,6 +1,6 @@
 from parser.ast import Expr, ExprKind
 from validator.state import State
-IS_INT = "is_int"
+
 
 class VCGenerator:
     """Генератор условий корректности."""
@@ -22,21 +22,12 @@ class VCGenerator:
 
         return result
 
-    @staticmethod
-    def _is_int(value: Expr) -> Expr:
-        """Построение узела CALL, значение - целое число"""
-        return Expr(kind=ExprKind.CALL, value=IS_INT, args=[value])
-
     @classmethod
     def _non_negative_integer(cls, value: Expr) -> Expr:
         """Построение предиката, значение - целое неотрицательное число"""
 
-        return Expr.binary(
-            operator="&&",
-            left=Expr.binary(
-                operator=">=", left=value, right=Expr.number(number="0")
-            ),
-            right=cls._is_int(value)
+        return left=Expr.binary(
+            operator=">=", left=value, right=Expr.number(number="0")
         )
 
     @classmethod
@@ -44,9 +35,6 @@ class VCGenerator:
         """Построение предиката, значение - type_name"""
         if type_name == "nat":
             return cls._non_negative_integer(value)
-
-        if type_name == "int":
-            return cls._is_int(value)
 
         return None
 
