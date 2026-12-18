@@ -38,7 +38,6 @@ from parser.ast import (
 class TranslationError(ValueError):
     """Ошибка преобразования выражения в Z3."""
 
-
 class Z3Translator:
     """Преобразование AST выражений в выражения Z3."""
 
@@ -221,6 +220,13 @@ class Z3Translator:
                 expr.value, left, right
             )
 
+        if expr.value == BinaryOperator.MOD:
+            if not (z3.is_int(left) and z3.is_int(right)):
+                raise TranslationError(
+                    "Integer arguments expected: %"
+                )
+            return mod_value(left, right)
+
         match expr.value:
             case BinaryOperator.ADD:
                 return left + right
@@ -267,6 +273,20 @@ class Z3Translator:
         """Преобразовать вызов предопределённой функции."""
 
         args = [self.translate(arg) for arg in expr.args]
+
+        # ▼▼▼ НОВАЯ ВЕТКА: poly_valid ▼▼▼
+        if expr.value == "poly_valid":
+            if len(args) != 1:
+                raise TranslationError(
+                    "poly_valid takes 1 argument"
+                )
+            if not is_poly(args[0]):
+                raise TranslationError(
+                    "Polynomial argument expected"
+                )
+            return poly_valid(args[0])
+        # ▲▲▲ КОНЕЦ НОВОЙ ВЕТКИ ▲▲▲
+
 
         match expr.value:
             case "abs" | "num" | "denom" | "deg":
@@ -333,6 +353,8 @@ class Z3Translator:
             raise TranslationError(
                 f"Integer arguments expected: {expr.value}"
             )
+
+
 
         match expr.value:
             case "abs":

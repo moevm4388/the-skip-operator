@@ -1,7 +1,9 @@
 import z3
 
 from collections.abc import Iterable
-from parser.ast import Expr, ParameterType
+from dataclasses import replace
+from parser.ast import Expr, ParameterType, ExprKind, BinaryOperator
+from .builtins import collect_gcd_lemmas
 from .result import Failed, Proved, Unknown, VerificationResult
 from .solver import Z3Solver
 from .translator import TranslationError, Z3Translator
@@ -22,14 +24,78 @@ class Z3Adapter:
             else Z3Solver(timeout_ms=timeout_ms)
         )
 
+    def _inline_assignments_ast(self, vc: Expr) -> Expr:
+        """Подставить простые равенства из предпосылки в заключение (AST)."""
+        if vc.kind != ExprKind.BINARY or vc.value != BinaryOperator.IMPLICATION:
+            return vc
+
+        premise, conclusion = vc.args
+
+        substitutions: dict[str, Expr] = {}
+        visited: set[int] = set()
+
+        def is_var(expr: Expr) -> bool:
+            return expr.kind == ExprKind.VARIABLE
+
+        def contains_var(expr: Expr, name: str) -> bool:
+            if expr.kind == ExprKind.VARIABLE:
+                return expr.value == name
+            if expr.kind == ExprKind.QUANTIFIER:
+                return False
+            return any(contains_var(child, name) for child in expr.args)
+
+        def collect(expr: Expr) -> None:
+            if id(expr) in visited:
+                return
+            visited.add(id(expr))
+
+            if expr.kind == ExprKind.QUANTIFIER:
+                return
+
+            if expr.kind == ExprKind.BINARY and expr.value == BinaryOperator.AND:
+                for child in expr.args:
+                    collect(child)
+                return
+
+            if expr.kind == ExprKind.BINARY and expr.value == BinaryOperator.EQ:
+                left, right = expr.args
+                if is_var(left) and not is_var(right):
+                    if not contains_var(right, left.value):
+                        substitutions[left.value] = right
+                elif is_var(right) and not is_var(left):
+                    if not contains_var(left, right.value):
+                        substitutions[right.value] = left
+                return
+
+        collect(premise)
+
+        if not substitutions:
+            return vc
+
+        def apply(expr: Expr) -> Expr:
+            if expr.kind == ExprKind.QUANTIFIER:
+                return expr
+            if expr.kind == ExprKind.VARIABLE and expr.value in substitutions:
+                return substitutions[expr.value]
+            if expr.args:
+                new_args = [apply(child) for child in expr.args]
+                return replace(expr, args=new_args)
+            return expr
+
+        return Expr.binary(
+            operator=BinaryOperator.IMPLICATION,
+            left=premise,
+            right=apply(conclusion),
+        )
+
     def check(
-        self,
-        vc: Expr,
-        variable_types: dict[str, str],
-        input_variables: dict[str, str] | None = None,
+            self,
+            vc: Expr,
+            variable_types: dict[str, str],
+            input_variables: dict[str, str] | None = None,
     ) -> VerificationResult:
         """Проверить отдельное условие корректности."""
-
+        vc = self._inline_assignments_ast(vc)
         translator = Z3Translator(variable_types)
 
         try:
@@ -43,8 +109,8 @@ class Z3Adapter:
             result = self._solver.check(formula)
 
             if (
-                isinstance(result, Failed)
-                and input_variables is not None
+                    isinstance(result, Failed)
+                    and input_variables is not None
             ):
                 model = {}
 
