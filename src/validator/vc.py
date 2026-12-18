@@ -1,4 +1,4 @@
-from parser.ast import Expr, ExprKind
+from parser.ast import Expr, ExprKind, BinaryOperator
 from validator.state import State
 
 
@@ -77,9 +77,6 @@ class VCGenerator:
 
         self._add_vc(state, invariant)
 
-    def check_variant(self, state: State, variant: Expr) -> None:
-        """Проверить, что вариант цикла это целое неотрицательное число"""
-        self._add_vc(state, self._non_negative_integer(variant))
 
     def check_variant_decrease(
         self, state: State, variant_before: Expr, variant_after: Expr
@@ -97,3 +94,41 @@ class VCGenerator:
         """Проверить, что выходное условие программы выполняется"""
 
         self._add_vc(state, condition)
+
+    def _variant_may_be_rational(self, variant: Expr, state: State) -> bool:
+        """Определить, может ли variant быть рациональным."""
+        if variant.kind == ExprKind.VARIABLE:
+            return state.types.get(variant.value) == "rat"
+
+        if variant.kind == ExprKind.CALL:
+            return variant.value == "frac"
+
+        if variant.kind == ExprKind.BINARY:
+            return variant.value == BinaryOperator.DIV
+
+        if variant.kind == ExprKind.NUMBER:
+            return "." in str(variant.value)
+
+        if variant.kind == ExprKind.UNARY:
+            return self._variant_may_be_rational(variant.args[0], state)
+
+        return False
+
+    def check_variant(self, state: State, variant: Expr) -> None:
+        """Проверить, что вариант цикла это целое неотрицательное число."""
+
+        self._add_vc(state, self._non_negative_integer(variant))
+
+        if self._variant_may_be_rational(variant, state):
+            self._add_vc(
+                state,
+                Expr.binary(
+                    operator="=",
+                    left=Expr.from_kind(
+                        kind=ExprKind.CALL,
+                        value="denom",
+                        args=[variant],
+                    ),
+                    right=Expr.number(number="1"),
+                ),
+            )

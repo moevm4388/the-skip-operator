@@ -36,10 +36,17 @@ class Semantics:
     def _versioned_name(name: str, version: int) -> str:
         return f"{name}_{version}"
 
-    def _versionize_variables(self, expr: Expr, state: State) -> Expr:
+    def _versionize_variables(
+        self,
+        expr: Expr,
+        state: State,
+        bound: frozenset[str] = frozenset(),
+    ) -> Expr:
         """Версионизировать переменные выражения в соответствии со `State`."""
 
         if expr.kind == ExprKind.VARIABLE:
+            if expr.value in bound:                       # ← связанная переменная
+                return expr
             if expr.value not in state.versions:
                 raise SemanticError(
                     SemanticIssue(
@@ -48,14 +55,24 @@ class Semantics:
                         span=expr.span
                     )
                 )
-
             version = state.versions[expr.value]
             new_name = self._versioned_name(expr.value, version)
-
             return replace(expr, value=new_name)
 
-        new_args = [self._versionize_variables(e, state) for e in expr.args]
+        if expr.kind == ExprKind.QUANTIFIER and len(expr.args) == 2:
+            declaration, body = expr.args
+            new_bound = bound
+            if declaration.kind == ExprKind.BOUND_VARIABLE:
+                val = declaration.value
+                if isinstance(val, (tuple, list)) and len(val) == 2:
+                    new_bound = bound | {val[1]}
+            new_body = self._versionize_variables(body, state, new_bound)
+            return replace(expr, args=[declaration, new_body])
 
+        new_args = [
+            self._versionize_variables(e, state, bound)
+            for e in expr.args
+        ]
         return replace(expr, args=new_args)
 
     def _type_conditions(self, name: str, type_name: str) -> list[Expr]:
@@ -64,13 +81,21 @@ class Semantics:
         if type_name not in TYPES:
             raise TypeError(f"Unknown type: {type_name}")
 
-        # Тип `nat` (натуральные числа) с нулем
         if type_name == "nat":
             return [
                 Expr.binary(
                     operator=BinaryOperator.GREATER_EQ,
                     left=Expr.variable(name=name),
                     right=Expr.number(number="0")
+                )
+            ]
+
+        if type_name == "poly":
+            return [
+                Expr.from_kind(
+                    kind=ExprKind.CALL,
+                    value="poly_valid",
+                    args=[Expr.variable(name=name)],
                 )
             ]
 

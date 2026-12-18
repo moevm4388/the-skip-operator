@@ -21,7 +21,7 @@ class SolveResult:
 
     Attributes:
     status: Статус SAT или UNSAT.
-    model: Словарь [имя_атома → bool]. Для UNSA` пуст.
+    model: Словарь [имя_атома → bool]. Для UNSAT пуст.
     decisions: Количество принятых решений (точек ветвления).
     propagations: Количество присвоений при unit/pure-пропагации.
     """

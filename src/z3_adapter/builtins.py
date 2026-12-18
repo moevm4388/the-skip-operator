@@ -1,6 +1,5 @@
 import z3
 
-
 def abs_value(value: z3.ArithRef) -> z3.ArithRef:
     """Абсолютное значение целого числа."""
 
@@ -84,6 +83,16 @@ def gcd_lemmas(
             (right / g) * g == right,
             (left / g) * right == left * (right / g),
             gcd_value(left / g, right / g) == 1,
+
+            # НОВОЕ: прямые леммы
+            z3.Implies(left % right == 0, g == right),
+            z3.Implies(left == 0, g == right),
+            # gcd(a, b) = gcd(b, a)
+            gcd_value(right, left) == g,
+            # gcd(a, b) = gcd(a % b, b)
+            gcd_value(left % right, right) == g,
+            # gcd(a, 0) = a (для a >= 0)
+            z3.Implies(right == 0, g == left),
         ),
     )
 
@@ -110,8 +119,8 @@ def collect_gcd_lemmas(
         if z3.is_app(expr):
             if expr.decl().eq(_gcd):
                 left, right = expr.children()
-
                 lemmas.append(gcd_lemmas(left, right))
+                print(f"[DEBUG] gcd lemma for {left}, {right}")
 
                 # Дополнительное свойство для знакового
                 # числителя, если аргумент gcd — abs(n).
