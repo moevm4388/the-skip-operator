@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block title %}Результаты верификации{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <h1>Результаты верификации</h1>
+        <p>Проверка корректности программ с помощью логики Хоара</p>
+    </div>
+
+    <a href="/demo" class="button secondary">
+        Демо-режим
+    </a>
+</section>
+
+<section class="upload-card">
+    <h2>Загрузить результаты</h2>
+
+    <form action="/report"
+          method="POST"
+          enctype="multipart/form-data">
+
+        <input type="file"
+               name="report"
+               accept=".json"
+               required>
+
+        <button type="submit" class="button primary">
+            Загрузить отчёт
+        </button>
+    </form>
+</section>
+
+{% if reports %}
+
+<section class="summary-grid">
+
+    <div class="summary-card success-card">
+        <span class="summary-number">
+            {{ reports | selectattr('verdict', 'equalto', 'proved') | list | length }}
+        </span>
+        <span>Доказано</span>
+    </div>
+
+    <div class="summary-card danger-card">
+        <span class="summary-number">
+            {{ reports | selectattr('verdict', 'equalto', 'failed') | list | length }}
+        </span>
+        <span>Опровергнуто</span>
+    </div>
+
+    <div class="summary-card warning-card">
+        <span class="summary-number">
+            {{ reports | selectattr('verdict', 'equalto', 'unknown') | list | length }}
+        </span>
+        <span>Неизвестно</span>
+    </div>
+
+</section>
+
+<h2 class="section-title">Проверенные функции</h2>
+
+<div class="function-list">
+
+    {% for report in reports %}
+
+    <article class="function-card">
+
+        <div class="function-header">
+            <h3>{{ report.function_name }}</h3>
+
+            <span class="badge {{ report.verdict_color }}">
+                {{ report.verdict_label }}
+            </span>
+        </div>
+
+        <div class="function-info">
+            <span>Условий корректности: {{ report.vcs | length }}</span>
+
+            <span>
+                Провалено:
+                {{ report.vcs | selectattr('status', 'equalto', 'failed') | list | length }}
+            </span>
+        </div>
+
+        {% if report.message %}
+            <p class="function-message">{{ report.message }}</p>
+        {% endif %}
+
+        <details class="details">
+            <summary>Посмотреть подробный отчёт</summary>
+
+            <div class="details-content">
+
+                <h4>Условия корректности (VC)</h4>
+
+                {% for vc in report.vcs %}
+                <div class="vc-item">
+
+                    <div class="vc-header">
+                        <strong>{{ vc.name }}</strong>
+
+                        <span class="badge
+                            {% if vc.status == 'proved' %}success
+                            {% elif vc.status == 'failed' %}danger
+                            {% else %}warning{% endif %}">
+                            {{ vc.status_label }}
+                        </span>
+                    </div>
+
+                    {% if vc.description %}
+                        <p>{{ vc.description }}</p>
+                    {% endif %}
+
+                    {% if vc.formula %}
+                        <code class="formula">{{ vc.formula }}</code>
+                    {% endif %}
+
+                    {% if vc.line %}
+                        <p class="muted">Строка программы: {{ vc.line }}</p>
+                    {% endif %}
+
+                    {% if vc.status == 'failed' %}
+                    <div class="counterexample">
+                        <strong>Контрпример</strong>
+
+                        {% if vc.counterexample %}
+                            <p>
+                            {% for name, value in vc.counterexample.items() %}
+                                <code>{{ name }} = {{ value }}</code>
+                            {% endfor %}
+                            </p>
+                        {% else %}
+                            <p>Решатель не предоставил модель.</p>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+
+                    {% if vc.reason %}
+                        <p class="muted">{{ vc.reason }}</p>
+                    {% endif %}
+
+                </div>
+                {% endfor %}
+
+                {% if report.source_lines %}
+                <h4>Исходный код</h4>
+
+                <div class="code-block">
+                    {% for line in report.source_lines %}
+                    <div class="code-line
+                         {% if line.failed %}failed-line{% endif %}">
+                        <span class="line-number">
+                            {{ line.number }}
+                        </span>
+
+                        <code>{{ line.code }}</code>
+
+                        {% if line.failed %}
+                            <span class="error-marker">← VC FAILED</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+            </div>
+        </details>
+
+    </article>
+
+    {% endfor %}
+
+</div>
+
+{% else %}
+
+<div class="empty-state">
+    <h2>Пока нет результатов</h2>
+    <p>Загрузите JSON-отчёт или откройте демонстрационный режим.</p>
+</div>
+
+{% endif %}
+
+{% endblock %}
