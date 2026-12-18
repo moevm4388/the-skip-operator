@@ -71,6 +71,7 @@ class VCResult:
     line: int | None = None
     counterexample: dict[str, Any] = field(default_factory=dict)
     reason: str = ""
+    dpll: dict[str, Any] | None = None
 
     @classmethod
     def from_dict(cls, data: dict) -> "VCResult":
@@ -94,6 +95,7 @@ class VCResult:
                 data.get("counterexample") or data.get("model") or {}
             ),
             reason=str(data.get("reason", "")),
+            dpll=data.get("dpll"),
         )
 
 def calculate_verdict(vcs: list[VCResult]) -> Verdict:

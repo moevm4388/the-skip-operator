@@ -1,8 +1,8 @@
 """Flask-приложение для визуализации результатов верификации."""
 
 import json
-from pathlib import Path
 
+from pathlib import Path
 from flask import (
     Flask,
     abort,
@@ -11,8 +11,10 @@ from flask import (
     request,
     url_for,
 )
-
 from .models import FunctionReport
+from integration import verify_source
+from parser import ParseError
+from validator import SemanticError
 
 
 def create_app() -> Flask:
@@ -58,6 +60,7 @@ def create_app() -> Flask:
                 }[vc.status.value],
                 "counterexample": vc.counterexample,
                 "reason": vc.reason,
+                "dpll": vc.dpll,
             })
 
         failed_lines = {
@@ -116,23 +119,53 @@ def create_app() -> Flask:
 
     @app.route("/report", methods=["POST"])
     def upload_report():
-        """Загрузить JSON-отчёт и отобразить результаты."""
+        """Загрузить программу AVP или готовый JSON-отчёт."""
+
         uploaded_file = request.files.get("report")
 
         if not uploaded_file or not uploaded_file.filename:
             abort(400, description="Файл не выбран.")
 
-        if not uploaded_file.filename.lower().endswith(".json"):
-            abort(400, description="Поддерживаются только JSON-файлы.")
+        suffix = Path(uploaded_file.filename).suffix.lower()
+
+        if suffix not in (".json", ".avp"):
+            abort(
+                400,
+                description="Поддерживаются файлы JSON и AVP.",
+            )
 
         try:
-            data = json.loads(uploaded_file.read().decode("utf-8"))
-            reports = parse_reports(data)
-        except (UnicodeDecodeError, json.JSONDecodeError,
-                ValueError, TypeError, KeyError) as error:
-            abort(400, description=f"Ошибка обработки отчёта: {error}")
+            content = uploaded_file.read().decode("utf-8-sig")
 
-        return render_template("index.html", reports=reports)
+            if suffix == ".avp":
+                data = verify_source(
+                    content,
+                    function_name=Path(
+                        uploaded_file.filename
+                    ).stem,
+                )
+            else:
+                data = json.loads(content)
+
+            reports = parse_reports(data)
+
+        except (
+                UnicodeDecodeError,
+                ParseError,
+                SemanticError,
+                ValueError,
+                TypeError,
+                KeyError,
+        ) as error:
+            abort(
+                400,
+                description=f"Ошибка обработки файла: {error}",
+            )
+
+        return render_template(
+            "index.html",
+            reports=reports,
+        )
 
     @app.route("/demo")
     def demo():

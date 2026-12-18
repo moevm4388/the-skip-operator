@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Lexer, parser and Z3 verification adapter for the annotated algorithmic language"
 requires-python = ">=3.11"
 dependencies = [
+    "flask>=3,<4",
     "z3-solver>=5.5.0.0",
 ]
 
@@ -15,7 +16,13 @@ dependencies = [
 package = true
 
 [tool.uv.build-backend]
-module-name = ["parser", "z3_adapter"]
+module-name = [
+    "parser",
+    "validator",
+    "z3_adapter",
+    "propositional_solver",
+    "integration",
+]
 module-root = "src"
 
 [tool.mypy]

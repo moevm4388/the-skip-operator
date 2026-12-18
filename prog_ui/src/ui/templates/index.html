@@ -16,7 +16,7 @@
 </section>
 
 <section class="upload-card">
-    <h2>Загрузить результаты</h2>
+    <h2>Загрузить программу или отчёт</h2>
 
     <form action="/report"
           method="POST"
@@ -24,11 +24,11 @@
 
         <input type="file"
                name="report"
-               accept=".json"
+               accept=".json,.avp"
                required>
 
         <button type="submit" class="button primary">
-            Загрузить отчёт
+            Загрузить файл
         </button>
     </form>
 </section>
@@ -141,6 +141,32 @@
                     {% if vc.reason %}
                         <p class="muted">{{ vc.reason }}</p>
                     {% endif %}
+
+                    {% if vc.dpll %}
+            <details class="details">
+                    <summary>Дополнительная проверка DPLL</summary>
+
+                {% if vc.dpll.error %}
+                        <p>{{ vc.dpll.error }}</p>
+                {% else %}
+                    <p>
+                            Выполнимость отрицания VC:
+                    <strong>{{ vc.dpll.status | upper }}</strong>
+                    </p>
+
+                    <p>Решений: {{ vc.dpll.decisions }}</p>
+                    <p>Пропагаций: {{ vc.dpll.propagations }}</p>
+
+                    {% if vc.dpll.model %}
+                            <p>Модель:</p>
+
+                        {% for name, value in vc.dpll.model.items() %}
+                            <p><code>{{ name }} = {{ value }}</code></p>
+                        {% endfor %}
+                    {% endif %}
+                {% endif %}
+        </details>
+        {% endif %}
 
                 </div>
                 {% endfor %}
