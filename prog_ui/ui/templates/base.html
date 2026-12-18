@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}Hoare Verifier{% endblock %}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <header class="navbar">
+        <a href="/" class="logo">
+            <span class="logo-icon">✓</span>
+            Hoare Verifier
+        </a>
+
+        <span class="navbar-description">
+            Formal Verification System
+        </span>
+    </header>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>
+        Hoare Logic Verification Project
+    </footer>
+</body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "functions": [
+    {
+      "function_name": "gcd_broken",
+      "message": "Демонстрационные данные: одно утверждение нарушено.",
+      "source": "input nat a, nat b: a >= 0 && b >= 0\nnat result = 0\nassert result > 0\noutput nat result: result > 0\n",
+      "vcs": [
+        {
+          "name": "Проверка предусловия",
+          "status": "proved",
+          "line": 1,
+          "description": "Ограничения входных аргументов."
+        },
+        {
+          "name": "Проверка assert",
+          "status": "failed",
+          "line": 3,
+          "description": "Утверждение после присваивания.",
+          "formula": "result_1 > 0",
+          "counterexample": {
+            "a": 0,
+            "b": 5,
+            "result_1": 0
+          },
+          "reason": "Найдено присваивание, при котором утверждение ложно."
+        },
+        {
+          "name": "Проверка постусловия",
+          "status": "failed",
+          "line": 4,
+          "formula": "result_1 > 0",
+          "counterexample": {
+            "a": 0,
+            "b": 5,
+            "result_1": 0
+          }
+        }
+      ]
+    },
+    {
+      "function_name": "boolean_identity",
+      "message": "Демонстрационные данные: все условия доказаны.",
+      "source": "input bool flag: true\nassert flag || !flag\noutput bool flag: flag || !flag\n",
+      "vcs": [
+        {
+          "name": "Проверка постусловия",
+          "status": "proved",
+          "line": 3,
+          "description": "Постусловие выполняется для всех допустимых входов."
+        }
+      ]
+    },
+    {
+      "function_name": "not_decided_yet",
+      "message": "Демонстрационные данные: решатель вернул unknown.",
+      "source": "input int n: n >= 0\nwhile n > 0:\n    n = n - 1\n    invariant n >= 0\noutput int n: n == 0\n",
+      "vcs": [
+        {
+          "name": "Индуктивность инварианта",
+          "status": "unknown",
+          "line": 2,
+          "reason": "Таймаут или неподдерживаемая теория."
+        }
+      ]
+    }
+  ]
+}
